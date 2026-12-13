@@ -1,6 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 import { acceptAttribute } from '../lib/extract/formats';
+import { MODEL_CATALOG } from '../lib/models/catalog';
 import { OUTPUT_FORMATS } from '../lib/export/formats';
 import { DEFAULT_READING_OPTIONS } from '../lib/reading/types';
 import '@fontsource/young-serif/latin-400.css';
@@ -26,14 +27,34 @@ const alsoRead = [
   <header class="bg-forest-900 py-8 text-sage-100">
     <div class="wrap">
       <h1>ReadMyReadings</h1>
-      <p>Turn any reading into audio, right in your browser.</p>
     </div>
   </header>
 
   <main>
+    <section aria-labelledby="models-heading" class="band">
+      <div class="wrap space-y-3">
+        <h2 id="models-heading">Models</h2>
+        <ul class="border-b">
+          {
+            MODEL_CATALOG.map((model) => (
+              <li class="flex flex-wrap items-center justify-between gap-2 border-t py-3">
+                <span>
+                  {model.name}
+                  {model.sizeMB && <span class="text-sm text-forest-600"> · {model.sizeMB} MB</span>}
+                </span>
+                <button type="button" disabled={!model.available} data-model-id={model.id} aria-label={`Download ${model.name}`}>
+                  {model.available ? 'Download' : 'Not available yet'}
+                </button>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+
     <section aria-labelledby="file-heading" class="band">
       <div class="wrap space-y-4">
-        <h2 id="file-heading" class="sr-only">Choose a reading</h2>
+        <h2 id="file-heading">File</h2>
         <input id="file-input" type="file" accept={acceptAttribute()} class="peer sr-only" />
         <label
           id="drop-zone"
@@ -47,10 +68,10 @@ const alsoRead = [
       </div>
     </section>
 
-    <section id="reading" aria-labelledby="reading-heading" class="band" hidden>
+    <section id="reading" aria-labelledby="reading-heading" class="band">
       <div class="wrap space-y-5">
         <div>
-          <h2 id="reading-heading" class="break-words"></h2>
+          <h2 id="reading-heading" class="break-words">Reading</h2>
           <p id="reading-length" class="text-forest-600"></p>
         </div>
 
@@ -76,16 +97,16 @@ const alsoRead = [
           </div>
         </form>
 
-        <ol id="preview-segments" class="preview max-h-[60vh] space-y-3 overflow-y-auto rounded-xl bg-sage-50 px-7 py-6"></ol>
+        <ol id="preview-segments" class="preview max-h-[60vh] space-y-3 overflow-y-auto rounded-xl bg-sage-50 px-7 py-6" hidden></ol>
 
-        <details id="skipped" class="text-sm text-forest-600">
+        <details id="skipped" class="text-sm text-forest-600" hidden>
           <summary id="skipped-summary" class="cursor-pointer"></summary>
           <ul id="skipped-list" class="mt-2 list-disc space-y-1 pl-6 line-through decoration-sage-400"></ul>
         </details>
       </div>
     </section>
 
-    <section id="listen" aria-labelledby="listen-heading" class="band" hidden>
+    <section id="listen" aria-labelledby="listen-heading" class="band">
       <div class="wrap space-y-5">
         <h2 id="listen-heading">Listen</h2>
 
@@ -99,7 +120,7 @@ const alsoRead = [
             <input id="speed-input" name="speed" type="range" min="0.5" max="2" step="0.1" value="1" class="w-full" />
           </label>
           <div class="flex gap-2 self-end">
-            <button id="generate-button" class="btn-primary" type="submit">Create audio</button>
+            <button id="generate-button" class="btn-primary" type="submit" disabled>Create audio</button>
             <button id="cancel-button" type="button" hidden>Cancel</button>
           </div>
         </form>
@@ -129,8 +150,10 @@ const alsoRead = [
     </section>
   </main>
 
-  <footer class="wrap py-8 text-sm text-forest-600">
-    <a href="https://github.com/ashton22305/readmyreadings">Source on GitHub</a>
+  <footer class="bg-forest-900 py-6 text-sm text-sage-100">
+    <div class="wrap">
+      <a href="https://github.com/ashton22305/readmyreadings" class="text-sage-100">Source on GitHub</a>
+    </div>
   </footer>
 </Layout>
 

@@ -34,7 +34,6 @@ export function startApp(): void {
     error: $<HTMLDivElement>('error'),
     fileInput: $<HTMLInputElement>('file-input'),
     dropZone: $<HTMLLabelElement>('drop-zone'),
-    reading: $('reading'),
     readingHeading: $('reading-heading'),
     readingLength: $('reading-length'),
     optionsForm: $<HTMLFormElement>('reading-options'),
@@ -42,7 +41,6 @@ export function startApp(): void {
     skipped: $<HTMLDetailsElement>('skipped'),
     skippedSummary: $('skipped-summary'),
     skippedList: $<HTMLUListElement>('skipped-list'),
-    listen: $('listen'),
     voiceForm: $<HTMLFormElement>('voice-form'),
     voiceSelect: $<HTMLSelectElement>('voice-select'),
     speedInput: $<HTMLInputElement>('speed-input'),
@@ -108,10 +106,15 @@ export function startApp(): void {
     clearAudio();
     script = doc ? planReading(doc, readOptions()) : undefined;
     const hasText = !!script && script.segments.length > 0;
-    ui.reading.hidden = !script;
-    ui.listen.hidden = !hasText;
     ui.generateButton.disabled = !hasText;
-    if (!script) return;
+    if (!script) {
+      ui.readingHeading.textContent = 'Reading';
+      ui.readingLength.textContent = '';
+      ui.previewSegments.replaceChildren();
+      ui.previewSegments.hidden = true;
+      ui.skipped.hidden = true;
+      return;
+    }
 
     ui.readingHeading.textContent = script.title ?? script.fileName;
     ui.readingLength.textContent = hasText
