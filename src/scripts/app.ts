@@ -5,6 +5,9 @@ import { planReading } from '../lib/reading/plan';
 import type { FootnoteMode, ReadingOptions, ReadingScript, SourceDocument } from '../lib/reading/types';
 import { estimateSeconds, PlaceholderEngine, type SpeechEngine } from '../lib/tts/engine';
 import { generateAudio, type GeneratedAudio } from '../lib/tts/generate';
+import { KokoroEngine } from '../lib/tts/kokoro';
+import { KOKORO_SIZE_MB, kokoroFileUrls, MODEL_CACHE } from '../lib/tts/kokoro-protocol';
+import { allCached, detectDevice } from '../lib/models/runtime';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -55,18 +58,21 @@ export function startApp(): void {
     chaptersList: $<HTMLOListElement>('chapters-list'),
     formatSelect: $<HTMLSelectElement>('format-select'),
     downloadButton: $<HTMLButtonElement>('download-button'),
+    speechModelButton: document.querySelector<HTMLButtonElement>('[data-model-id="speech-model"]'),
+    speechModelSize: document.querySelector<HTMLElement>('[data-model-size="speech-model"]'),
   };
 
-  const engine: SpeechEngine = new PlaceholderEngine();
+  let engine: SpeechEngine = new PlaceholderEngine();
   let doc: SourceDocument | undefined;
   let script: ReadingScript | undefined;
   let audio: GeneratedAudio | undefined;
   let audioUrl: string | undefined;
   let running: AbortController | undefined;
 
-  for (const voice of engine.voices()) {
-    ui.voiceSelect.append(new Option(voice.name, voice.id));
-  }
+  const showVoices = () => {
+    ui.voiceSelect.replaceChildren(...engine.voices().map((voice) => new Option(voice.name, voice.id)));
+  };
+  showVoices();
 
   const showError = (message?: string) => {
     ui.error.textContent = message ?? '';
@@ -243,6 +249,45 @@ export function startApp(): void {
   });
 
   ui.cancelButton.addEventListener('click', () => running?.abort());
+
+  // The speech model: download it on request, or start it straight away if the browser already has it.
+  let loadingSpeech: Promise<void> | undefined;
+  const loadSpeechModel = () => {
+    const button = ui.speechModelButton;
+    loadingSpeech ??= (async () => {
+      if (button) {
+        button.disabled = true;
+        button.textContent = 'Downloading';
+      }
+      try {
+        const device = await detectDevice();
+        const kokoro = await KokoroEngine.load(device, (fraction) => {
+          if (button && fraction !== undefined) {
+            button.textContent = fraction < 1 ? `Downloading ${Math.round(fraction * 100)}%` : 'Starting';
+          }
+        });
+        if (running) running.abort();
+        engine = kokoro;
+        showVoices();
+        clearAudio();
+        if (button) button.textContent = 'Ready';
+      } catch (err) {
+        loadingSpeech = undefined;
+        if (button) {
+          button.disabled = false;
+          button.textContent = 'Try again';
+        }
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    })();
+    return loadingSpeech;
+  };
+  ui.speechModelButton?.addEventListener('click', () => void loadSpeechModel());
+  void (async () => {
+    const device = await detectDevice();
+    if (ui.speechModelSize) ui.speechModelSize.textContent = ` · ${KOKORO_SIZE_MB[device]} MB`;
+    if (await allCached(MODEL_CACHE, kokoroFileUrls(device))) void loadSpeechModel();
+  })();
 
   const showOutput = (result: GeneratedAudio) => {
     audioUrl = URL.createObjectURL(wavBlob(result.chunks, result.sampleRate));

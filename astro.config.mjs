@@ -9,5 +9,7 @@ export default defineConfig({
   },
   vite: {
     plugins: [tailwindcss()],
+    // The speech model's worker needs `import.meta`, which only module workers have.
+    worker: { format: 'es' },
   },
 });
