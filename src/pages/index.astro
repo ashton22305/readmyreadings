@@ -137,8 +137,8 @@ const alsoRead = [
             <select id="format-select" aria-label="File format">
               {
                 OUTPUT_FORMATS.map((f) => (
-                  <option value={f.id} disabled={f.status !== 'ready'}>
-                    {f.label}{f.status !== 'ready' ? ' (soon)' : ''}
+                  <option value={f.id}>
+                    {f.label}
                   </option>
                 ))
               }

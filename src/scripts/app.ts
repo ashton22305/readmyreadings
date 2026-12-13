@@ -1,5 +1,5 @@
 import { exportReading } from '../lib/export/formats';
-import { encodeWav } from '../lib/export/wav';
+import { wavBlob } from '../lib/export/wav';
 import { extractDocument } from '../lib/extract';
 import { planReading } from '../lib/reading/plan';
 import type { FootnoteMode, ReadingOptions, ReadingScript, SourceDocument } from '../lib/reading/types';
@@ -245,7 +245,7 @@ export function startApp(): void {
   ui.cancelButton.addEventListener('click', () => running?.abort());
 
   const showOutput = (result: GeneratedAudio) => {
-    audioUrl = URL.createObjectURL(new Blob([encodeWav(result.samples, result.sampleRate) as BlobPart], { type: 'audio/wav' }));
+    audioUrl = URL.createObjectURL(wavBlob(result.chunks, result.sampleRate));
     ui.audioPlayer.src = audioUrl;
     ui.output.hidden = false;
     ui.chaptersList.hidden = result.chapters.length < 2;
@@ -269,11 +269,16 @@ export function startApp(): void {
     );
   };
 
-  ui.downloadButton.addEventListener('click', () => {
+  ui.downloadButton.addEventListener('click', async () => {
     if (!script || !audio) return;
+    showError();
+    const label = ui.downloadButton.textContent;
+    ui.downloadButton.disabled = true;
     try {
-      const file = exportReading(ui.formatSelect.value, script, audio);
-      const url = URL.createObjectURL(new Blob([file.data as BlobPart], { type: file.mimeType }));
+      const file = await exportReading(ui.formatSelect.value, script, audio, (fraction) => {
+        ui.downloadButton.textContent = `Encoding ${Math.round(fraction * 100)}%`;
+      });
+      const url = URL.createObjectURL(file.data);
       const a = document.createElement('a');
       a.href = url;
       a.download = file.fileName;
@@ -281,6 +286,9 @@ export function startApp(): void {
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (err) {
       showError(err instanceof Error ? err.message : String(err));
+    } finally {
+      ui.downloadButton.textContent = label;
+      ui.downloadButton.disabled = false;
     }
   });
 }
