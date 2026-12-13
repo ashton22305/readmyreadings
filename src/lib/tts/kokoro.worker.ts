@@ -7,7 +7,7 @@ import { env } from '@huggingface/transformers';
 import { KokoroTTS } from 'kokoro-js';
 import { wasmThreads } from '../models/runtime';
 import type { Voice } from './engine';
-import { KOKORO_DTYPE, KOKORO_MODEL_ID, type FromWorker, type ToWorker } from './kokoro-protocol';
+import { isPlausibleAudio, KOKORO_DTYPE, KOKORO_MODEL_ID, type FromWorker, type ToWorker } from './kokoro-protocol';
 import { splitForSpeech } from './split';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -96,6 +96,19 @@ self.addEventListener('message', async (event: MessageEvent<ToWorker>) => {
           device: msg.device,
           progress_callback: (p) => post({ type: 'progress', progress: p as never }),
         });
+        if (msg.device === 'webgpu') {
+          // Some browsers' WebGPU runs the model but returns garbage numbers; check before using it.
+          const test = await tts.generate('Test.', { voice: 'af_heart' });
+          if (!isPlausibleAudio(test.audio)) {
+            logStats(test.audio);
+            post({
+              type: 'load-error',
+              message: 'The GPU produced noise instead of speech in this browser, so speech is back on the CPU.',
+              badOutput: true,
+            });
+            break;
+          }
+        }
         post({ type: 'ready', voices: listVoices(tts) });
       } catch (err) {
         post({ type: 'load-error', message: err instanceof Error ? err.message : String(err) });

@@ -2,6 +2,11 @@ import { DownloadTracker, type Device } from '../models/runtime';
 import type { SpeechEngine, SpeechOptions, Voice } from './engine';
 import { KOKORO_SAMPLE_RATE, type FromWorker, type ToWorker } from './kokoro-protocol';
 
+/** The model loaded but its output was garbage, as happens with some browsers' WebGPU. */
+export class BadOutputError extends Error {
+  name = 'BadOutputError';
+}
+
 /**
  * Kokoro, an 82M-parameter English voice model, running in a Web Worker.
  * Use `KokoroEngine.load` to download (or read from the browser's cache) and
@@ -35,9 +40,9 @@ export class KokoroEngine implements SpeechEngine {
     const worker = new Worker(new URL('./kokoro.worker.ts', import.meta.url), { type: 'module' });
     const tracker = new DownloadTracker();
     return new Promise((resolve, reject) => {
-      const fail = (message: string) => {
+      const fail = (message: string, badOutput = false) => {
         worker.terminate();
-        reject(new Error(message));
+        reject(badOutput ? new BadOutputError(message) : new Error(message));
       };
       const onMessage = (event: MessageEvent<FromWorker>) => {
         const msg = event.data;
@@ -45,7 +50,10 @@ export class KokoroEngine implements SpeechEngine {
         else if (msg.type === 'ready') {
           worker.removeEventListener('message', onMessage);
           resolve(new KokoroEngine(worker, msg.voices));
-        } else if (msg.type === 'load-error') fail(`The speech model could not be loaded: ${msg.message}`);
+        } else if (msg.type === 'load-error') {
+          if (msg.badOutput) fail(msg.message, true);
+          else fail(`The speech model could not be loaded: ${msg.message}`);
+        }
       };
       worker.addEventListener('message', onMessage);
       worker.addEventListener('error', (e) => fail(e.message || 'The speech model could not be started.'));

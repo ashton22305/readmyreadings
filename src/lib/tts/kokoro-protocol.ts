@@ -25,6 +25,19 @@ export function kokoroFileUrls(device: Device): string[] {
 /** The cache Transformers.js keeps downloaded model files in. */
 export const MODEL_CACHE = 'transformers-cache';
 
+/**
+ * The largest peak a working model gives for a short test word. Real speech
+ * stays under 1; some browsers' WebGPU makes Kokoro output values near 1e21.
+ */
+export const MAX_PLAUSIBLE_PEAK = 4;
+
+/** Whether audio looks like sound at all: finite and not wildly out of range. */
+export function isPlausibleAudio(samples: Float32Array): boolean {
+  if (!samples.length) return false;
+  for (const s of samples) if (!Number.isFinite(s) || Math.abs(s) > MAX_PLAUSIBLE_PEAK) return false;
+  return true;
+}
+
 export type ToWorker =
   | { type: 'load'; device: Device }
   | { type: 'speak'; id: number; text: string; voiceId: string; speed: number }
@@ -33,6 +46,6 @@ export type ToWorker =
 export type FromWorker =
   | { type: 'progress'; progress: FileProgress }
   | { type: 'ready'; voices: Voice[] }
-  | { type: 'load-error'; message: string }
+  | { type: 'load-error'; message: string; badOutput?: boolean }
   | { type: 'audio'; id: number; samples: Float32Array }
   | { type: 'speak-error'; id: number; message: string };

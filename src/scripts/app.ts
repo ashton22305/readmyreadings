@@ -5,7 +5,7 @@ import { planReading } from '../lib/reading/plan';
 import type { FootnoteMode, ReadingOptions, ReadingScript, SourceDocument } from '../lib/reading/types';
 import { estimateSeconds, PlaceholderEngine, type SpeechEngine } from '../lib/tts/engine';
 import { generateAudio, type GeneratedAudio } from '../lib/tts/generate';
-import { KokoroEngine } from '../lib/tts/kokoro';
+import { BadOutputError, KokoroEngine } from '../lib/tts/kokoro';
 import { KOKORO_SIZE_MB, kokoroFileUrls, MODEL_CACHE } from '../lib/tts/kokoro-protocol';
 import { allCached, detectDevice, type Device } from '../lib/models/runtime';
 
@@ -295,6 +295,12 @@ export function startApp(): void {
       } catch (err) {
         if (loadId !== speechLoadId) return;
         loadingSpeech = undefined;
+        if (err instanceof BadOutputError && speechDevice === 'webgpu') {
+          disableGpu('The GPU produced noise instead of speech in this browser.');
+          switchDevice('wasm');
+          showError(err.message);
+          return;
+        }
         setModelButton('Try again', false);
         showError(err instanceof Error ? err.message : String(err));
       }
@@ -305,6 +311,13 @@ export function startApp(): void {
   /** Start the model if this device's files are already downloaded; otherwise wait for the button. */
   const startIfCached = async () => {
     if (await allCached(MODEL_CACHE, kokoroFileUrls(speechDevice))) void loadSpeechModel();
+  };
+
+  const disableGpu = (reason: string) => {
+    const gpu = ui.speechDeviceRadios.find((r) => r.value === 'webgpu');
+    if (!gpu) return;
+    gpu.disabled = true;
+    gpu.closest('label')?.setAttribute('title', reason);
   };
 
   const switchDevice = (device: Device) => {
@@ -333,12 +346,8 @@ export function startApp(): void {
   }
   showDevice();
   void (async () => {
-    const gpu = ui.speechDeviceRadios.find((r) => r.value === 'webgpu');
     if ((await detectDevice()) !== 'webgpu') {
-      if (gpu) {
-        gpu.disabled = true;
-        gpu.closest('label')?.setAttribute('title', "This browser can't use the GPU (WebGPU is off or unsupported).");
-      }
+      disableGpu("This browser can't use the GPU (WebGPU is off or unsupported).");
       if (speechDevice === 'webgpu') {
         speechDevice = 'wasm';
         showDevice();

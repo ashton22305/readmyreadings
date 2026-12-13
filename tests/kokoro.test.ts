@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FromWorker, ToWorker } from '../src/lib/tts/kokoro-protocol';
-import { KokoroEngine } from '../src/lib/tts/kokoro';
+import { BadOutputError, KokoroEngine } from '../src/lib/tts/kokoro';
+import { isPlausibleAudio } from '../src/lib/tts/kokoro-protocol';
 
 /** Stands in for the model's worker: answers each request the way the real one does. */
 class FakeWorker extends EventTarget {
@@ -79,5 +80,28 @@ describe('KokoroEngine', () => {
     vi.stubGlobal('Worker', FailingWorker);
     await expect(KokoroEngine.load('wasm')).rejects.toThrow(/could not be loaded: no network/);
     expect(FakeWorker.last.terminated).toBe(true);
+  });
+});
+
+describe('isPlausibleAudio', () => {
+  it('accepts speech-like samples and rejects garbage', () => {
+    expect(isPlausibleAudio(new Float32Array([0, 0.41, -0.3]))).toBe(true);
+    // What Firefox's WebGPU gave: a peak of 4e21.
+    expect(isPlausibleAudio(new Float32Array([0.1, 4.2e21]))).toBe(false);
+    expect(isPlausibleAudio(new Float32Array([0.1, Number.NaN]))).toBe(false);
+    expect(isPlausibleAudio(new Float32Array([]))).toBe(false);
+  });
+});
+
+describe('KokoroEngine on a GPU that gives garbage', () => {
+  it('fails with BadOutputError so the page can fall back to the CPU', async () => {
+    class GarbageWorker extends FakeWorker {
+      postMessage(msg: ToWorker) {
+        if (msg.type === 'load') this.reply({ type: 'load-error', message: 'noise', badOutput: true });
+      }
+    }
+    vi.stubGlobal('Worker', GarbageWorker);
+    await expect(KokoroEngine.load('webgpu')).rejects.toBeInstanceOf(BadOutputError);
+    vi.unstubAllGlobals();
   });
 });
