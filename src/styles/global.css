@@ -1,0 +1,27 @@
+@import 'tailwindcss';
+
+/*
+ * Deliberately minimal: system fonts, browser colours (light or dark to match
+ * the device), and just enough to keep controls visible after Tailwind's reset.
+ * The real visual design comes later.
+ */
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+  h1 { @apply text-2xl font-bold; }
+  h2 { @apply text-xl font-semibold; }
+  h3 { @apply font-semibold; }
+  a { @apply underline; }
+  button,
+  select,
+  input[type='file'] {
+    @apply rounded border px-3 py-1;
+  }
+  button:not(:disabled) { @apply cursor-pointer; }
+  :disabled { @apply cursor-not-allowed opacity-50; }
+  :focus-visible { @apply outline-2 outline-offset-2; }
+  th, td { @apply border px-2 py-1 text-left align-top; }
+  fieldset { @apply rounded border p-3; }
+  legend { @apply px-1 font-semibold; }
+}

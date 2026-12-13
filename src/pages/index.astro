@@ -1,0 +1,199 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { acceptAttribute, INPUT_FORMATS } from '../lib/extract/formats';
+import { MODEL_CATALOG, MODEL_TASK_LABELS } from '../lib/models/catalog';
+import { OUTPUT_FORMATS } from '../lib/export/formats';
+import { DEFAULT_READING_OPTIONS } from '../lib/reading/types';
+
+const footnoteChoices = [
+  { value: 'inline', label: 'Read each footnote right after the paragraph that cites it' },
+  { value: 'end-of-section', label: 'Read footnotes at the end of each section' },
+  { value: 'skip', label: 'Skip footnotes' },
+];
+---
+
+<Layout
+  title="ReadMyReadings"
+  description="Turn a reading (text, PDF, Word, slides or images) into natural audio, read the way a person would read it. Runs in your browser."
+>
+  <div class="mx-auto max-w-3xl space-y-10 p-4">
+    <header class="space-y-2">
+      <h1>ReadMyReadings</h1>
+      <p>
+        Upload a reading and get it back as audio, read the way a person would: no page numbers or running headers,
+        footnotes where they belong, and paragraphs that carry on across pages.
+      </p>
+      <p>Everything runs in your browser. Your files are never uploaded.</p>
+    </header>
+
+    <main class="space-y-10">
+      <div id="error" role="alert" class="rounded border p-3" hidden></div>
+
+      <section aria-labelledby="models-heading" class="space-y-3">
+        <h2 id="models-heading">Models</h2>
+        <p>
+          Some steps need a model that runs on your device. Nothing is downloaded until you choose to download it.
+        </p>
+        <ul class="space-y-3">
+          {
+            MODEL_CATALOG.map((model) => (
+              <li class="flex flex-wrap items-start justify-between gap-2 rounded border p-3">
+                <div class="min-w-0 flex-1 basis-64 space-y-1">
+                  <h3>{model.name}</h3>
+                  <p class="text-sm">{model.description}</p>
+                  <p class="text-sm">
+                    {MODEL_TASK_LABELS[model.task]} · Size: {model.sizeMB ? `${model.sizeMB} MB` : 'to be decided'}
+                  </p>
+                </div>
+                <div class="space-y-1">
+                  <button type="button" disabled={!model.available} data-model-id={model.id} aria-label={`Download ${model.name}`}>
+                    Download
+                  </button>
+                  {!model.available && <p class="text-sm">Not available yet</p>}
+                </div>
+              </li>
+            ))
+          }
+        </ul>
+      </section>
+
+      <section aria-labelledby="file-heading" class="space-y-3">
+        <h2 id="file-heading">1. Choose a reading</h2>
+        <label class="block space-y-1">
+          <span class="block">File</span>
+          <input id="file-input" type="file" accept={acceptAttribute()} class="w-full" />
+        </label>
+        <details>
+          <summary>Which files work?</summary>
+          <div class="mt-2 overflow-x-auto">
+            <table class="w-full border-collapse">
+              <thead>
+                <tr><th scope="col">Format</th><th scope="col">Files</th><th scope="col">Status</th></tr>
+              </thead>
+              <tbody>
+                {
+                  INPUT_FORMATS.map((f) => (
+                    <tr>
+                      <td>{f.label}</td>
+                      <td>{f.extensions.join(', ')}</td>
+                      <td>{f.status === 'ready' ? 'Works now' : 'Coming soon'}. {f.note}</td>
+                    </tr>
+                  ))
+                }
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </section>
+
+      <section aria-labelledby="options-heading" class="space-y-3">
+        <h2 id="options-heading">2. How it should be read</h2>
+        <form id="reading-options" class="space-y-3">
+          <fieldset class="space-y-1">
+            <legend>Footnotes</legend>
+            {
+              footnoteChoices.map((c) => (
+                <label class="flex gap-2">
+                  <input type="radio" name="footnotes" value={c.value} checked={c.value === DEFAULT_READING_OPTIONS.footnotes} />
+                  <span>{c.label}</span>
+                </label>
+              ))
+            }
+          </fieldset>
+          <fieldset class="space-y-1">
+            <legend>Also read</legend>
+            <label class="flex gap-2">
+              <input type="checkbox" name="readHeadings" checked={DEFAULT_READING_OPTIONS.readHeadings} />
+              <span>Headings</span>
+            </label>
+            <label class="flex gap-2">
+              <input type="checkbox" name="readCaptions" checked={DEFAULT_READING_OPTIONS.readCaptions} />
+              <span>Figure and table captions</span>
+            </label>
+            <label class="flex gap-2">
+              <input type="checkbox" name="readSpeakerNotes" checked={DEFAULT_READING_OPTIONS.readSpeakerNotes} />
+              <span>Slide speaker notes</span>
+            </label>
+          </fieldset>
+          <p class="text-sm">Page numbers, running headers and footers are never read.</p>
+        </form>
+      </section>
+
+      <section aria-labelledby="preview-heading" class="space-y-3">
+        <h2 id="preview-heading">3. Check what will be read</h2>
+        <p id="preview-empty">Choose a file above to see the text that will be read aloud.</p>
+        <div id="preview" class="space-y-3" hidden>
+          <p id="preview-summary"></p>
+          <ol id="preview-segments" class="max-h-[60vh] list-decimal space-y-2 overflow-y-auto rounded border py-2 pr-2 pl-10"></ol>
+          <details>
+            <summary id="skipped-summary">Left out</summary>
+            <ul id="skipped-list" class="mt-2 list-disc space-y-1 pl-6"></ul>
+          </details>
+        </div>
+      </section>
+
+      <section aria-labelledby="voice-heading" class="space-y-3">
+        <h2 id="voice-heading">4. Voice</h2>
+        <p class="rounded border p-3 text-sm">
+          The speech model isn't set up yet, so for now the audio is silence of the right length. Everything else
+          (progress, playback, chapters and downloads) works.
+        </p>
+        <form id="voice-form" class="space-y-3">
+          <label class="block space-y-1">
+            <span class="block">Voice</span>
+            <select id="voice-select" name="voice" class="w-full"></select>
+          </label>
+          <label class="block space-y-1">
+            <span class="block">Speed: <output id="speed-output" for="speed-input">1.0×</output></span>
+            <input id="speed-input" name="speed" type="range" min="0.5" max="2" step="0.1" value="1" class="w-full" />
+          </label>
+          <div class="flex flex-wrap gap-2">
+            <button id="generate-button" type="submit" disabled>Create audio</button>
+            <button id="cancel-button" type="button" hidden>Cancel</button>
+          </div>
+        </form>
+        <div id="progress-area" class="space-y-1" hidden>
+          <progress id="progress-bar" class="w-full" max="1" value="0"></progress>
+          <p id="progress-text" aria-live="polite"></p>
+          <p id="progress-current" class="text-sm"></p>
+        </div>
+      </section>
+
+      <section aria-labelledby="output-heading" class="space-y-3">
+        <h2 id="output-heading">5. Listen and download</h2>
+        <p id="output-empty">Create the audio to listen to it here.</p>
+        <div id="output" class="space-y-3" hidden>
+          <audio id="audio-player" controls preload="metadata" class="w-full"></audio>
+          <div id="chapters-area" hidden>
+            <h3>Chapters</h3>
+            <ol id="chapters-list" class="list-decimal space-y-1 pl-6"></ol>
+          </div>
+          <div class="flex flex-wrap items-end gap-2">
+            <label class="space-y-1">
+              <span class="block">Format</span>
+              <select id="format-select">
+                {
+                  OUTPUT_FORMATS.map((f) => (
+                    <option value={f.id} disabled={f.status !== 'ready'}>
+                      {f.label} ({f.extension}){f.status !== 'ready' ? ': coming soon' : ''}
+                    </option>
+                  ))
+                }
+              </select>
+            </label>
+            <button id="download-button" type="button">Download</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="text-sm">
+      <p><a href="https://github.com/ashton22305/readmyreadings">Source on GitHub</a></p>
+    </footer>
+  </div>
+</Layout>
+
+<script>
+  import { startApp } from '../scripts/app';
+  startApp();
+</script>
