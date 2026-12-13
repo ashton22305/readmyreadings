@@ -17,8 +17,16 @@
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",
     "@fontsource/young-serif": "^5.3.1",
+    "@huggingface/transformers": "^3.8.1",
+    "@mediabunny/aac-encoder": "^1.66.7",
+    "@mediabunny/mp3-encoder": "^1.66.7",
     "@tailwindcss/vite": "^4.3.5",
+    "@xmldom/xmldom": "^0.9.12",
     "astro": "^7.5.1",
+    "fflate": "^0.8.4",
+    "kokoro-js": "^1.2.1",
+    "mediabunny": "^1.66.7",
+    "pdfjs-dist": "^6.5.438",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
