@@ -3,7 +3,9 @@
  * Runs Kokoro off the page's main thread, so the page stays responsive while
  * a long reading is spoken.
  */
+import { env } from '@huggingface/transformers';
 import { KokoroTTS } from 'kokoro-js';
+import { wasmThreads } from '../models/runtime';
 import type { Voice } from './engine';
 import { KOKORO_DTYPE, KOKORO_MODEL_ID, type FromWorker, type ToWorker } from './kokoro-protocol';
 import { splitForSpeech } from './split';
@@ -52,6 +54,13 @@ self.addEventListener('message', async (event: MessageEvent<ToWorker>) => {
   switch (msg.type) {
     case 'load':
       try {
+        if (msg.device === 'wasm' && env.backends.onnx.wasm) {
+          env.backends.onnx.wasm.numThreads = wasmThreads();
+          console.info(
+            `Speech model: CPU, ${env.backends.onnx.wasm.numThreads} thread(s)` +
+              (self.crossOriginIsolated ? '' : ' (the page is not cross-origin isolated, so threads are off)'),
+          );
+        }
         tts ??= await KokoroTTS.from_pretrained(KOKORO_MODEL_ID, {
           dtype: KOKORO_DTYPE[msg.device],
           device: msg.device,

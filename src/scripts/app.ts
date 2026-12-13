@@ -7,7 +7,7 @@ import { estimateSeconds, PlaceholderEngine, type SpeechEngine } from '../lib/tt
 import { generateAudio, type GeneratedAudio } from '../lib/tts/generate';
 import { KokoroEngine } from '../lib/tts/kokoro';
 import { KOKORO_SIZE_MB, kokoroFileUrls, MODEL_CACHE } from '../lib/tts/kokoro-protocol';
-import { allCached, detectDevice } from '../lib/models/runtime';
+import { allCached, type Device } from '../lib/models/runtime';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -251,6 +251,8 @@ export function startApp(): void {
   ui.cancelButton.addEventListener('click', () => running?.abort());
 
   // The speech model: download it on request, or start it straight away if the browser already has it.
+  // It runs on the CPU: on WebGPU, Kokoro was slow and produced noise in testing (December 2026).
+  const speechDevice: Device = 'wasm';
   let loadingSpeech: Promise<void> | undefined;
   const loadSpeechModel = () => {
     const button = ui.speechModelButton;
@@ -260,8 +262,7 @@ export function startApp(): void {
         button.textContent = 'Downloading';
       }
       try {
-        const device = await detectDevice();
-        const kokoro = await KokoroEngine.load(device, (fraction) => {
+        const kokoro = await KokoroEngine.load(speechDevice, (fraction) => {
           if (button && fraction !== undefined) {
             button.textContent = fraction < 1 ? `Downloading ${Math.round(fraction * 100)}%` : 'Starting';
           }
@@ -284,9 +285,8 @@ export function startApp(): void {
   };
   ui.speechModelButton?.addEventListener('click', () => void loadSpeechModel());
   void (async () => {
-    const device = await detectDevice();
-    if (ui.speechModelSize) ui.speechModelSize.textContent = ` · ${KOKORO_SIZE_MB[device]} MB`;
-    if (await allCached(MODEL_CACHE, kokoroFileUrls(device))) void loadSpeechModel();
+    if (ui.speechModelSize) ui.speechModelSize.textContent = ` · ${KOKORO_SIZE_MB[speechDevice]} MB`;
+    if (await allCached(MODEL_CACHE, kokoroFileUrls(speechDevice))) void loadSpeechModel();
   })();
 
   const showOutput = (result: GeneratedAudio) => {

@@ -1,7 +1,7 @@
 /**
- * Where a model runs. WebGPU is much faster; WebAssembly works everywhere.
- * GitHub Pages can't send the headers that let WebAssembly use several
- * threads, so on WASM the models run on one CPU core.
+ * Where a model runs. WebGPU can be much faster; WebAssembly works everywhere.
+ * WebAssembly uses several CPU threads when the page is cross-origin isolated,
+ * which public/coi-serviceworker.js arranges on GitHub Pages.
  */
 export type Device = 'webgpu' | 'wasm';
 
@@ -65,4 +65,15 @@ export async function allCached(cacheName: string, urls: string[]): Promise<bool
   } catch {
     return false;
   }
+}
+
+/**
+ * How many threads WebAssembly models should use: one per two logical cores
+ * (roughly one per physical core), at most 8. One without cross-origin
+ * isolation, because threads need SharedArrayBuffer.
+ */
+export function wasmThreads(): number {
+  if (!globalThis.crossOriginIsolated) return 1;
+  const cores = globalThis.navigator?.hardwareConcurrency ?? 1;
+  return Math.max(1, Math.min(8, Math.ceil(cores / 2)));
 }
