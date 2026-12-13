@@ -113,6 +113,36 @@
     padding-inline: 1rem;
   }
 
+  /*
+   * The reading preview. Each part looks like what it is (a heading, a
+   * footnote, a caption) instead of being labelled. While audio is being
+   * made, the part being read is marked with a plum edge.
+   */
+  .preview > li {
+    border-left: 3px solid transparent;
+    margin-left: -1rem;
+    padding-left: calc(1rem - 3px);
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .preview > li[data-kind='heading'] {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    padding-top: 0.5rem;
+  }
+  .preview > li[data-kind='heading']:first-child { padding-top: 0; }
+  .preview > li[data-kind='footnote'],
+  .preview > li[data-kind='speaker-notes'] {
+    color: var(--color-forest-600);
+    font-size: 0.9375rem;
+    padding-left: calc(2rem - 3px);
+  }
+  .preview > li[data-kind='caption'] { font-style: italic; }
+  .preview > li[data-state='done'] { color: var(--color-forest-600); }
+  .preview > li[data-state='current'] { border-left-color: var(--color-plum-700); }
+  @media (prefers-reduced-motion: reduce) {
+    .preview > li { transition: none; }
+  }
+
   /* An aside inside a step: a plum edge instead of a box. */
   .note {
     border-left: 3px solid var(--color-plum-700);

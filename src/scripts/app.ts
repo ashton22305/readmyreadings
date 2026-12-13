@@ -6,39 +6,39 @@ import type { FootnoteMode, ReadingOptions, ReadingScript, SourceDocument } from
 import { estimateSeconds, PlaceholderEngine, type SpeechEngine } from '../lib/tts/engine';
 import { generateAudio, type GeneratedAudio } from '../lib/tts/generate';
 
-const SEGMENT_LABELS: Record<string, string> = {
-  heading: 'Heading',
-  body: '',
-  footnote: '', // the text already starts "Footnote 1:"
-  caption: 'Caption',
-  'speaker-notes': 'Speaker notes',
-};
-
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
   if (!el) throw new Error(`Missing #${id}`);
   return el as T;
 }
 
-export function formatDuration(seconds: number): string {
-  const total = Math.round(seconds);
+/** "About 4 min", for the length of a whole reading. */
+export function formatLength(seconds: number): string {
+  if (seconds < 60) return `About ${Math.max(1, Math.round(seconds))} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `About ${minutes} min`;
+  return `About ${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+/** "1:05", for a position in the audio. */
+export function formatClock(seconds: number): string {
+  const total = Math.floor(seconds);
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  if (h) return `${h} h ${m} min`;
-  if (m) return `${m} min ${s} s`;
-  return `${s} s`;
+  const s = String(total % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
 export function startApp(): void {
   const ui = {
     error: $<HTMLDivElement>('error'),
     fileInput: $<HTMLInputElement>('file-input'),
+    dropZone: $<HTMLLabelElement>('drop-zone'),
+    readingHeading: $('reading-heading'),
+    readingLength: $('reading-length'),
     optionsForm: $<HTMLFormElement>('reading-options'),
-    previewEmpty: $('preview-empty'),
-    preview: $('preview'),
-    previewSummary: $('preview-summary'),
     previewSegments: $<HTMLOListElement>('preview-segments'),
+    skipped: $<HTMLDetailsElement>('skipped'),
     skippedSummary: $('skipped-summary'),
     skippedList: $<HTMLUListElement>('skipped-list'),
     voiceForm: $<HTMLFormElement>('voice-form'),
@@ -50,11 +50,8 @@ export function startApp(): void {
     progressArea: $('progress-area'),
     progressBar: $<HTMLProgressElement>('progress-bar'),
     progressText: $('progress-text'),
-    progressCurrent: $('progress-current'),
-    outputEmpty: $('output-empty'),
     output: $('output'),
     audioPlayer: $<HTMLAudioElement>('audio-player'),
-    chaptersArea: $('chapters-area'),
     chaptersList: $<HTMLOListElement>('chapters-list'),
     formatSelect: $<HTMLSelectElement>('format-select'),
     downloadButton: $<HTMLButtonElement>('download-button'),
@@ -88,6 +85,12 @@ export function startApp(): void {
 
   const speed = () => Number(ui.speedInput.value);
 
+  const segmentItem = (id: string) => ui.previewSegments.querySelector<HTMLLIElement>(`[data-segment-id="${id}"]`);
+
+  const clearProgressMarks = () => {
+    for (const li of ui.previewSegments.querySelectorAll('[data-state]')) li.removeAttribute('data-state');
+  };
+
   const clearAudio = () => {
     running?.abort();
     audio = undefined;
@@ -95,54 +98,55 @@ export function startApp(): void {
     audioUrl = undefined;
     ui.audioPlayer.removeAttribute('src');
     ui.output.hidden = true;
-    ui.outputEmpty.hidden = false;
     ui.progressArea.hidden = true;
+    clearProgressMarks();
   };
 
   const renderPreview = () => {
     clearAudio();
     script = doc ? planReading(doc, readOptions()) : undefined;
-    ui.preview.hidden = !script;
-    ui.previewEmpty.hidden = !!script;
-    ui.generateButton.disabled = !script || script.segments.length === 0;
-    if (!script) return;
+    const hasText = !!script && script.segments.length > 0;
+    ui.generateButton.disabled = !hasText;
+    if (!script) {
+      ui.readingHeading.textContent = 'Reading';
+      ui.readingLength.textContent = '';
+      ui.previewSegments.replaceChildren();
+      ui.previewSegments.hidden = true;
+      ui.skipped.hidden = true;
+      return;
+    }
 
-    const words = script.segments.reduce((n, s) => n + s.text.split(/\s+/).filter(Boolean).length, 0);
-    const seconds = estimateSeconds(script.segments.map((s) => s.text).join(' '), speed());
-    ui.previewSummary.textContent =
-      script.segments.length === 0
-        ? 'Nothing in this file would be read aloud.'
-        : `${script.segments.length} parts, ${words.toLocaleString()} words, about ${formatDuration(seconds)} at the chosen speed.`;
+    ui.readingHeading.textContent = script.title ?? script.fileName;
+    ui.readingLength.textContent = hasText
+      ? formatLength(estimateSeconds(script.segments.map((s) => s.text).join(' '), speed()))
+      : 'Nothing here to read aloud.';
 
     ui.previewSegments.replaceChildren(
       ...script.segments.map((segment) => {
         const li = document.createElement('li');
-        const label = SEGMENT_LABELS[segment.kind];
-        if (label) {
-          const tag = document.createElement('strong');
-          tag.textContent = `${label}: `;
-          li.append(tag);
-        }
-        li.append(segment.text);
+        li.textContent = segment.text;
         li.dataset.segmentId = segment.id;
+        li.dataset.kind = segment.kind;
         return li;
       }),
     );
+    ui.previewSegments.hidden = !hasText;
 
-    ui.skippedSummary.textContent = `Left out (${script.skipped.length})`;
+    ui.skipped.hidden = script.skipped.length === 0;
+    ui.skippedSummary.textContent = `${script.skipped.length} left out`;
     ui.skippedList.replaceChildren(
       ...script.skipped.map((s) => {
         const li = document.createElement('li');
-        li.textContent = `${s.text} (${s.reason})`;
+        li.textContent = s.text;
+        li.title = s.reason;
         return li;
       }),
     );
   };
 
-  ui.fileInput.addEventListener('change', async () => {
+  const loadFile = async (file: File | undefined) => {
     showError();
     doc = undefined;
-    const file = ui.fileInput.files?.[0];
     if (file) {
       try {
         doc = await extractDocument(file);
@@ -150,7 +154,35 @@ export function startApp(): void {
         showError(err instanceof Error ? err.message : String(err));
       }
     }
+    ui.dropZone.toggleAttribute('data-compact', !!doc);
     renderPreview();
+  };
+
+  ui.fileInput.addEventListener('change', () => loadFile(ui.fileInput.files?.[0]));
+
+  // Drop a file anywhere on the page, not only on the drop zone.
+  let dragDepth = 0;
+  const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false;
+  document.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e)) return;
+    dragDepth++;
+    ui.dropZone.setAttribute('data-over', '');
+  });
+  document.addEventListener('dragleave', () => {
+    if (--dragDepth <= 0) {
+      dragDepth = 0;
+      ui.dropZone.removeAttribute('data-over');
+    }
+  });
+  document.addEventListener('dragover', (e) => {
+    if (hasFiles(e)) e.preventDefault();
+  });
+  document.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    ui.dropZone.removeAttribute('data-over');
+    void loadFile(e.dataTransfer?.files[0]);
   });
 
   ui.optionsForm.addEventListener('change', renderPreview);
@@ -176,8 +208,8 @@ export function startApp(): void {
     ui.progressArea.hidden = false;
     ui.progressBar.max = current.segments.length;
     ui.progressBar.value = 0;
-    ui.progressText.textContent = `Creating audio: 0 of ${current.segments.length} parts`;
-    ui.progressCurrent.textContent = '';
+    const first = current.segments[0];
+    if (first) segmentItem(first.id)?.setAttribute('data-state', 'current');
 
     try {
       audio = await generateAudio(current, engine, {
@@ -186,21 +218,23 @@ export function startApp(): void {
         signal: controller.signal,
         onProgress: ({ done, total, segmentId }) => {
           ui.progressBar.value = done;
-          ui.progressText.textContent = `Creating audio: ${done} of ${total} parts`;
-          const segment = current.segments.find((s) => s.id === segmentId);
-          ui.progressCurrent.textContent = segment ? `Just finished: ${segment.text.slice(0, 140)}${segment.text.length > 140 ? '…' : ''}` : '';
+          ui.progressText.textContent = `${done} of ${total}`;
+          segmentItem(segmentId)?.setAttribute('data-state', 'done');
+          const next = current.segments[done];
+          if (next) {
+            const li = segmentItem(next.id);
+            li?.setAttribute('data-state', 'current');
+            li?.scrollIntoView({ block: 'nearest' });
+          }
         },
       });
-      ui.progressText.textContent = `Done: ${formatDuration(audio.durationSeconds)} of audio.`;
-      ui.progressCurrent.textContent = '';
+      ui.progressArea.hidden = true;
+      clearProgressMarks();
       showOutput(audio);
     } catch (err) {
-      if (controller.signal.aborted) {
-        ui.progressText.textContent = 'Cancelled.';
-      } else {
-        showError(err instanceof Error ? err.message : String(err));
-        ui.progressArea.hidden = true;
-      }
+      ui.progressArea.hidden = true;
+      clearProgressMarks();
+      if (!controller.signal.aborted) showError(err instanceof Error ? err.message : String(err));
     } finally {
       if (running === controller) running = undefined;
       ui.generateButton.disabled = !script || script.segments.length === 0;
@@ -214,14 +248,17 @@ export function startApp(): void {
     audioUrl = URL.createObjectURL(new Blob([encodeWav(result.samples, result.sampleRate) as BlobPart], { type: 'audio/wav' }));
     ui.audioPlayer.src = audioUrl;
     ui.output.hidden = false;
-    ui.outputEmpty.hidden = true;
-    ui.chaptersArea.hidden = result.chapters.length === 0;
+    ui.chaptersList.hidden = result.chapters.length < 2;
     ui.chaptersList.replaceChildren(
       ...result.chapters.map((chapter) => {
         const li = document.createElement('li');
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = `${chapter.title} (${formatDuration(chapter.startSeconds)})`;
+        button.textContent = `${chapter.title} `;
+        const time = document.createElement('span');
+        time.className = 'text-forest-600';
+        time.textContent = formatClock(chapter.startSeconds);
+        button.append(time);
         button.addEventListener('click', () => {
           ui.audioPlayer.currentTime = chapter.startSeconds;
           void ui.audioPlayer.play();
