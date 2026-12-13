@@ -60,6 +60,16 @@ describe('KokoroEngine', () => {
     expect(FakeWorker.last.sent.at(-1)).toEqual({ type: 'cancel', id: 1 });
   });
 
+  it('stops the worker and fails waiting requests when disposed', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    const engine = await KokoroEngine.load('webgpu');
+    expect(FakeWorker.last.sent[0]).toEqual({ type: 'load', device: 'webgpu' });
+    const speaking = engine.synthesize('Text.', { voiceId: 'af_heart', speed: 1 });
+    engine.dispose();
+    await expect(speaking).rejects.toThrow(/stopped/);
+    expect(FakeWorker.last.terminated).toBe(true);
+  });
+
   it('reports a model that fails to load and stops the worker', async () => {
     class FailingWorker extends FakeWorker {
       postMessage(msg: ToWorker) {

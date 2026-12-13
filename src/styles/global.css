@@ -143,6 +143,37 @@
     .preview > li { transition: none; }
   }
 
+  /* Two or three choices joined into one control; the chosen one is filled in plum. */
+  .switch {
+    display: inline-flex;
+    border: 1.5px solid var(--color-forest-900);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .switch label {
+    padding: 0.25rem 0.75rem;
+    cursor: pointer;
+  }
+  .switch label + label { border-left: 1.5px solid var(--color-forest-900); }
+  .switch input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .switch label:has(input:checked) {
+    background: var(--color-plum-700);
+    color: #fff;
+    font-weight: 600;
+  }
+  .switch label:has(input:focus-visible) {
+    outline: 2px solid var(--color-plum-700);
+    outline-offset: -4px;
+  }
+  .switch label:has(input:disabled) {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
   /* An aside inside a step: a plum edge instead of a box. */
   .note {
     border-left: 3px solid var(--color-plum-700);

@@ -15,6 +15,28 @@ declare const self: DedicatedWorkerGlobalScope;
 const post = (message: FromWorker, transfer: Transferable[] = []) => self.postMessage(message, transfer);
 
 let tts: KokoroTTS | undefined;
+let device = '';
+let loggedStats = false;
+
+/** Logs what the first reading's audio looks like, to tell real speech from broken output. */
+function logStats(samples: Float32Array) {
+  let peak = 0;
+  let sumSquares = 0;
+  let invalid = 0;
+  for (const s of samples) {
+    if (!Number.isFinite(s)) {
+      invalid++;
+      continue;
+    }
+    peak = Math.max(peak, Math.abs(s));
+    sumSquares += s * s;
+  }
+  const rms = Math.sqrt(sumSquares / Math.max(1, samples.length - invalid));
+  console.info(
+    `Speech model (${device}) first audio: ${(samples.length / 24000).toFixed(2)} s, peak ${peak.toFixed(3)}, ` +
+      `RMS ${rms.toFixed(3)}, invalid samples ${invalid}. Speech is usually peak 0.3–1 and RMS 0.03–0.15.`,
+  );
+}
 const cancelled = new Set<number>();
 
 /** Best-rated voices first, then by name. */
@@ -40,6 +62,13 @@ async function speak(id: number, text: string, voiceId: string, speed: number): 
     parts.push(audio.audio);
   }
   if (cancelled.has(id)) return;
+  if (!loggedStats) {
+    loggedStats = true;
+    for (const p of parts) if (p.length) {
+      logStats(p);
+      break;
+    }
+  }
   const samples = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
   let offset = 0;
   for (const p of parts) {
@@ -61,6 +90,7 @@ self.addEventListener('message', async (event: MessageEvent<ToWorker>) => {
               (self.crossOriginIsolated ? '' : ' (the page is not cross-origin isolated, so threads are off)'),
           );
         }
+        device = msg.device;
         tts ??= await KokoroTTS.from_pretrained(KOKORO_MODEL_ID, {
           dtype: KOKORO_DTYPE[msg.device],
           device: msg.device,

@@ -53,6 +53,13 @@ export class KokoroEngine implements SpeechEngine {
     });
   }
 
+  /** Stop the worker and free the model's memory. Requests still waiting fail. */
+  dispose(): void {
+    this.worker.terminate();
+    for (const request of this.pending.values()) request.reject(new Error('The speech model was stopped.'));
+    this.pending.clear();
+  }
+
   voices(): Voice[] {
     return this.voiceList;
   }

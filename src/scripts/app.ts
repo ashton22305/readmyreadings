@@ -7,7 +7,7 @@ import { estimateSeconds, PlaceholderEngine, type SpeechEngine } from '../lib/tt
 import { generateAudio, type GeneratedAudio } from '../lib/tts/generate';
 import { KokoroEngine } from '../lib/tts/kokoro';
 import { KOKORO_SIZE_MB, kokoroFileUrls, MODEL_CACHE } from '../lib/tts/kokoro-protocol';
-import { allCached, type Device } from '../lib/models/runtime';
+import { allCached, detectDevice, type Device } from '../lib/models/runtime';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -60,6 +60,7 @@ export function startApp(): void {
     downloadButton: $<HTMLButtonElement>('download-button'),
     speechModelButton: document.querySelector<HTMLButtonElement>('[data-model-id="speech-model"]'),
     speechModelSize: document.querySelector<HTMLElement>('[data-model-size="speech-model"]'),
+    speechDeviceRadios: [...document.querySelectorAll<HTMLInputElement>('[data-model-device="speech-model"] input')],
   };
 
   let engine: SpeechEngine = new PlaceholderEngine();
@@ -251,42 +252,99 @@ export function startApp(): void {
   ui.cancelButton.addEventListener('click', () => running?.abort());
 
   // The speech model: download it on request, or start it straight away if the browser already has it.
-  // It runs on the CPU: on WebGPU, Kokoro was slow and produced noise in testing (December 2026).
-  const speechDevice: Device = 'wasm';
+  // It runs on the CPU unless the user switches it to the GPU; on WebGPU some browsers and GPUs
+  // produce noise instead of speech, so the CPU is the default.
+  const DEVICE_KEY = 'speech-device';
+  let speechDevice: Device = localStorage.getItem(DEVICE_KEY) === 'webgpu' ? 'webgpu' : 'wasm';
+  let kokoro: KokoroEngine | undefined;
+  // Bumped whenever the device changes, so a load that finishes late is thrown away.
+  let speechLoadId = 0;
   let loadingSpeech: Promise<void> | undefined;
+
+  const setModelButton = (text: string, disabled: boolean) => {
+    if (!ui.speechModelButton) return;
+    ui.speechModelButton.textContent = text;
+    ui.speechModelButton.disabled = disabled;
+  };
+
+  const showDevice = () => {
+    for (const radio of ui.speechDeviceRadios) radio.checked = radio.value === speechDevice;
+    if (ui.speechModelSize) ui.speechModelSize.textContent = ` · ${KOKORO_SIZE_MB[speechDevice]} MB`;
+  };
+
   const loadSpeechModel = () => {
-    const button = ui.speechModelButton;
     loadingSpeech ??= (async () => {
-      if (button) {
-        button.disabled = true;
-        button.textContent = 'Downloading';
-      }
+      const loadId = speechLoadId;
+      setModelButton('Downloading', true);
       try {
-        const kokoro = await KokoroEngine.load(speechDevice, (fraction) => {
-          if (button && fraction !== undefined) {
-            button.textContent = fraction < 1 ? `Downloading ${Math.round(fraction * 100)}%` : 'Starting';
+        const loaded = await KokoroEngine.load(speechDevice, (fraction) => {
+          if (loadId === speechLoadId && fraction !== undefined) {
+            setModelButton(fraction < 1 ? `Downloading ${Math.round(fraction * 100)}%` : 'Starting', true);
           }
         });
+        if (loadId !== speechLoadId) {
+          loaded.dispose();
+          return;
+        }
         if (running) running.abort();
-        engine = kokoro;
+        kokoro = loaded;
+        engine = loaded;
         showVoices();
         clearAudio();
-        if (button) button.textContent = 'Ready';
+        setModelButton('Ready', true);
       } catch (err) {
+        if (loadId !== speechLoadId) return;
         loadingSpeech = undefined;
-        if (button) {
-          button.disabled = false;
-          button.textContent = 'Try again';
-        }
+        setModelButton('Try again', false);
         showError(err instanceof Error ? err.message : String(err));
       }
     })();
     return loadingSpeech;
   };
-  ui.speechModelButton?.addEventListener('click', () => void loadSpeechModel());
-  void (async () => {
-    if (ui.speechModelSize) ui.speechModelSize.textContent = ` · ${KOKORO_SIZE_MB[speechDevice]} MB`;
+
+  /** Start the model if this device's files are already downloaded; otherwise wait for the button. */
+  const startIfCached = async () => {
     if (await allCached(MODEL_CACHE, kokoroFileUrls(speechDevice))) void loadSpeechModel();
+  };
+
+  const switchDevice = (device: Device) => {
+    if (device === speechDevice) return;
+    speechDevice = device;
+    localStorage.setItem(DEVICE_KEY, device);
+    speechLoadId++;
+    loadingSpeech = undefined;
+    running?.abort();
+    kokoro?.dispose();
+    kokoro = undefined;
+    engine = new PlaceholderEngine();
+    showVoices();
+    clearAudio();
+    showDevice();
+    // Each device has its own model file, so switching may need a new download.
+    setModelButton('Download', false);
+    void startIfCached();
+  };
+
+  ui.speechModelButton?.addEventListener('click', () => void loadSpeechModel());
+  for (const radio of ui.speechDeviceRadios) {
+    radio.addEventListener('change', () => {
+      if (radio.checked) switchDevice(radio.value as Device);
+    });
+  }
+  showDevice();
+  void (async () => {
+    const gpu = ui.speechDeviceRadios.find((r) => r.value === 'webgpu');
+    if ((await detectDevice()) !== 'webgpu') {
+      if (gpu) {
+        gpu.disabled = true;
+        gpu.closest('label')?.setAttribute('title', "This browser can't use the GPU (WebGPU is off or unsupported).");
+      }
+      if (speechDevice === 'webgpu') {
+        speechDevice = 'wasm';
+        showDevice();
+      }
+    }
+    await startIfCached();
   })();
 
   const showOutput = (result: GeneratedAudio) => {

@@ -42,9 +42,24 @@ const alsoRead = [
                   {model.name}
                   {model.sizeMB && <span class="text-sm text-forest-600" data-model-size={model.id}> · {model.sizeMB} MB</span>}
                 </span>
-                <button type="button" disabled={!model.available} data-model-id={model.id} aria-label={`Download ${model.name}`}>
-                  {model.available ? 'Download' : 'Not available yet'}
-                </button>
+                <span class="flex flex-wrap items-center gap-3">
+                  {model.chooseDevice && (
+                    <fieldset class="switch" data-model-device={model.id}>
+                      <legend class="sr-only">Run {model.name} on</legend>
+                      <label>
+                        <input type="radio" name={`${model.id}-device`} value="wasm" checked />
+                        CPU
+                      </label>
+                      <label>
+                        <input type="radio" name={`${model.id}-device`} value="webgpu" />
+                        GPU
+                      </label>
+                    </fieldset>
+                  )}
+                  <button type="button" disabled={!model.available} data-model-id={model.id} aria-label={`Download ${model.name}`}>
+                    {model.available ? 'Download' : 'Not available yet'}
+                  </button>
+                </span>
               </li>
             ))
           }

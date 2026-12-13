@@ -14,6 +14,8 @@ export interface ModelEntry {
   /** Download size in megabytes, once a model is chosen. */
   sizeMB?: number;
   available: boolean;
+  /** Whether the user can choose to run it on the CPU or the GPU. */
+  chooseDevice?: boolean;
 }
 
 export const MODEL_TASK_LABELS: Record<ModelTask, string> = {
@@ -45,5 +47,6 @@ export const MODEL_CATALOG: ModelEntry[] = [
     // The 8-bit model for WebAssembly; the page shows the WebGPU size when it can use the GPU.
     sizeMB: 92,
     available: true,
+    chooseDevice: true,
   },
 ];
