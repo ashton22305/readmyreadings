@@ -1,27 +1,121 @@
 @import 'tailwindcss';
 
 /*
- * Deliberately minimal: system fonts, browser colours (light or dark to match
- * the device), and just enough to keep controls visible after Tailwind's reset.
- * The real visual design comes later.
+ * "Study garden, bands": sage page, forest-green ink, plum for actions.
+ * No boxed cards: each step is a full-width band, alternating two sages.
+ * The one card on the page is the reading preview (step 3), because it is
+ * the reader's document rather than the app's controls.
  */
+@theme {
+  --color-sage-50: #f1f5ee; /* the preview card */
+  --color-sage-100: #e6ece1; /* page */
+  --color-sage-200: #d6e0cf; /* alternate band */
+  --color-sage-400: #9fb3a2; /* rules and control borders */
+  --color-forest-600: #4c6354; /* secondary text */
+  --color-forest-900: #203a2a; /* text, header band */
+  --color-plum-700: #6e2f62; /* actions and links */
+  --color-plum-200: #d6c3d9; /* selection */
+  --color-danger: #a32020;
+
+  --font-display: 'Young Serif', ui-serif, Georgia, serif;
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
 @layer base {
   :root {
-    color-scheme: light dark;
+    color-scheme: light;
+    accent-color: var(--color-plum-700);
   }
-  h1 { @apply text-2xl font-bold; }
-  h2 { @apply text-xl font-semibold; }
-  h3 { @apply font-semibold; }
-  a { @apply underline; }
+  html {
+    background: var(--color-sage-100);
+    color: var(--color-forest-900);
+  }
+  body {
+    font-family: var(--font-sans);
+    line-height: 1.6;
+  }
+  * {
+    border-color: var(--color-sage-400);
+  }
+  ::selection {
+    background: var(--color-plum-200);
+  }
+
+  h1,
+  h2,
+  h3,
+  legend {
+    font-family: var(--font-display);
+    font-weight: 400;
+  }
+  h1 { font-size: 2.25rem; line-height: 1.15; }
+  h2 { font-size: 1.5rem; line-height: 1.25; }
+  h3 { font-size: 1.0625rem; }
+  legend { margin-bottom: 0.375rem; }
+
+  a {
+    color: var(--color-plum-700);
+    text-decoration: underline;
+  }
+
   button,
-  select,
-  input[type='file'] {
-    @apply rounded border px-3 py-1;
+  select {
+    border: 1px solid var(--color-sage-400);
+    border-radius: 4px;
+    background: var(--color-sage-50);
+    padding: 0.25rem 0.75rem;
   }
-  button:not(:disabled) { @apply cursor-pointer; }
-  :disabled { @apply cursor-not-allowed opacity-50; }
-  :focus-visible { @apply outline-2 outline-offset-2; }
-  th, td { @apply border px-2 py-1 text-left align-top; }
-  fieldset { @apply rounded border p-3; }
-  legend { @apply px-1 font-semibold; }
+  input[type='file']::file-selector-button {
+    font: inherit;
+    margin-right: 0.75rem;
+    padding: 0.25rem 0.75rem;
+    border: 1.5px solid var(--color-forest-900);
+    border-radius: 4px;
+    background: var(--color-sage-50);
+    color: inherit;
+    cursor: pointer;
+  }
+  button:not(:disabled) { cursor: pointer; }
+  :disabled { cursor: not-allowed; opacity: 0.5; }
+  :focus-visible {
+    outline: 2px solid var(--color-plum-700);
+    outline-offset: 2px;
+  }
+
+  th,
+  td {
+    border-bottom: 1px solid var(--color-sage-400);
+    padding: 0.25rem 0.5rem 0.25rem 0;
+    text-align: left;
+    vertical-align: top;
+  }
+}
+
+@layer components {
+  /* The main action of a step. */
+  .btn-primary {
+    background: var(--color-plum-700);
+    border-color: var(--color-plum-700);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  /* A full-width step. Every other one is a shade darker, so steps separate without borders. */
+  .band {
+    padding-block: 2.5rem;
+  }
+  main > .band:nth-of-type(even) {
+    background: var(--color-sage-200);
+  }
+  .wrap {
+    margin-inline: auto;
+    max-width: 48rem;
+    padding-inline: 1rem;
+  }
+
+  /* An aside inside a step: a plum edge instead of a box. */
+  .note {
+    border-left: 3px solid var(--color-plum-700);
+    padding: 0.125rem 0 0.125rem 0.75rem;
+  }
 }

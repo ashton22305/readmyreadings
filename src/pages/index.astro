@@ -4,6 +4,8 @@ import { acceptAttribute, INPUT_FORMATS } from '../lib/extract/formats';
 import { MODEL_CATALOG, MODEL_TASK_LABELS } from '../lib/models/catalog';
 import { OUTPUT_FORMATS } from '../lib/export/formats';
 import { DEFAULT_READING_OPTIONS } from '../lib/reading/types';
+import '@fontsource/young-serif/latin-400.css';
+import '@fontsource-variable/figtree/wght.css';
 
 const footnoteChoices = [
   { value: 'inline', label: 'Read each footnote right after the paragraph that cites it' },
@@ -16,32 +18,36 @@ const footnoteChoices = [
   title="ReadMyReadings"
   description="Turn a reading (text, PDF, Word, slides or images) into natural audio, read the way a person would read it. Runs in your browser."
 >
-  <div class="mx-auto max-w-3xl space-y-10 p-4">
-    <header class="space-y-2">
+  <header class="bg-forest-900 py-10 text-sage-100">
+    <div class="wrap space-y-2">
       <h1>ReadMyReadings</h1>
       <p>
         Upload a reading and get it back as audio, read the way a person would: no page numbers or running headers,
         footnotes where they belong, and paragraphs that carry on across pages.
       </p>
       <p>Everything runs in your browser. Your files are never uploaded.</p>
-    </header>
+    </div>
+  </header>
 
-    <main class="space-y-10">
-      <div id="error" role="alert" class="rounded border p-3" hidden></div>
+  <main>
+    <div class="wrap">
+      <div id="error" role="alert" class="note mt-6 border-danger text-danger" hidden></div>
+    </div>
 
-      <section aria-labelledby="models-heading" class="space-y-3">
+    <section aria-labelledby="models-heading" class="band">
+      <div class="wrap space-y-3">
         <h2 id="models-heading">Models</h2>
         <p>
           Some steps need a model that runs on your device. Nothing is downloaded until you choose to download it.
         </p>
-        <ul class="space-y-3">
+        <ul class="border-b">
           {
             MODEL_CATALOG.map((model) => (
-              <li class="flex flex-wrap items-start justify-between gap-2 rounded border p-3">
+              <li class="flex flex-wrap items-start justify-between gap-2 border-t py-3.5">
                 <div class="min-w-0 flex-1 basis-64 space-y-1">
                   <h3>{model.name}</h3>
-                  <p class="text-sm">{model.description}</p>
-                  <p class="text-sm">
+                  <p class="text-sm text-forest-600">{model.description}</p>
+                  <p class="text-sm text-forest-600">
                     {MODEL_TASK_LABELS[model.task]} · Size: {model.sizeMB ? `${model.sizeMB} MB` : 'to be decided'}
                   </p>
                 </div>
@@ -49,15 +55,17 @@ const footnoteChoices = [
                   <button type="button" disabled={!model.available} data-model-id={model.id} aria-label={`Download ${model.name}`}>
                     Download
                   </button>
-                  {!model.available && <p class="text-sm">Not available yet</p>}
+                  {!model.available && <p class="text-sm text-forest-600">Not available yet</p>}
                 </div>
               </li>
             ))
           }
         </ul>
-      </section>
+      </div>
+    </section>
 
-      <section aria-labelledby="file-heading" class="space-y-3">
+    <section aria-labelledby="file-heading" class="band">
+      <div class="wrap space-y-3">
         <h2 id="file-heading">1. Choose a reading</h2>
         <label class="block space-y-1">
           <span class="block">File</span>
@@ -84,9 +92,11 @@ const footnoteChoices = [
             </table>
           </div>
         </details>
-      </section>
+      </div>
+    </section>
 
-      <section aria-labelledby="options-heading" class="space-y-3">
+    <section aria-labelledby="options-heading" class="band">
+      <div class="wrap space-y-3">
         <h2 id="options-heading">2. How it should be read</h2>
         <form id="reading-options" class="space-y-3">
           <fieldset class="space-y-1">
@@ -115,26 +125,33 @@ const footnoteChoices = [
               <span>Slide speaker notes</span>
             </label>
           </fieldset>
-          <p class="text-sm">Page numbers, running headers and footers are never read.</p>
+          <p class="text-sm text-forest-600">Page numbers, running headers and footers are never read.</p>
         </form>
-      </section>
+      </div>
+    </section>
 
-      <section aria-labelledby="preview-heading" class="space-y-3">
+    <section aria-labelledby="preview-heading" class="band">
+      <div class="wrap space-y-3">
         <h2 id="preview-heading">3. Check what will be read</h2>
         <p id="preview-empty">Choose a file above to see the text that will be read aloud.</p>
         <div id="preview" class="space-y-3" hidden>
           <p id="preview-summary"></p>
-          <ol id="preview-segments" class="max-h-[60vh] list-decimal space-y-2 overflow-y-auto rounded border py-2 pr-2 pl-10"></ol>
+          <ol
+            id="preview-segments"
+            class="max-h-[60vh] list-decimal space-y-2 overflow-y-auto rounded-xl bg-sage-50 py-6 pr-7 pl-13 leading-relaxed marker:text-forest-600/70 [&_strong]:font-semibold [&_strong]:text-plum-700"
+          ></ol>
           <details>
             <summary id="skipped-summary">Left out</summary>
             <ul id="skipped-list" class="mt-2 list-disc space-y-1 pl-6"></ul>
           </details>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section aria-labelledby="voice-heading" class="space-y-3">
+    <section aria-labelledby="voice-heading" class="band">
+      <div class="wrap space-y-3">
         <h2 id="voice-heading">4. Voice</h2>
-        <p class="rounded border p-3 text-sm">
+        <p class="note text-sm">
           The speech model isn't set up yet, so for now the audio is silence of the right length. Everything else
           (progress, playback, chapters and downloads) works.
         </p>
@@ -148,18 +165,20 @@ const footnoteChoices = [
             <input id="speed-input" name="speed" type="range" min="0.5" max="2" step="0.1" value="1" class="w-full" />
           </label>
           <div class="flex flex-wrap gap-2">
-            <button id="generate-button" type="submit" disabled>Create audio</button>
+            <button id="generate-button" class="btn-primary" type="submit" disabled>Create audio</button>
             <button id="cancel-button" type="button" hidden>Cancel</button>
           </div>
         </form>
         <div id="progress-area" class="space-y-1" hidden>
           <progress id="progress-bar" class="w-full" max="1" value="0"></progress>
           <p id="progress-text" aria-live="polite"></p>
-          <p id="progress-current" class="text-sm"></p>
+          <p id="progress-current" class="text-sm text-forest-600"></p>
         </div>
-      </section>
+      </div>
+    </section>
 
-      <section aria-labelledby="output-heading" class="space-y-3">
+    <section aria-labelledby="output-heading" class="band">
+      <div class="wrap space-y-3">
         <h2 id="output-heading">5. Listen and download</h2>
         <p id="output-empty">Create the audio to listen to it here.</p>
         <div id="output" class="space-y-3" hidden>
@@ -181,16 +200,16 @@ const footnoteChoices = [
                 }
               </select>
             </label>
-            <button id="download-button" type="button">Download</button>
+            <button id="download-button" class="btn-primary" type="button">Download</button>
           </div>
         </div>
-      </section>
-    </main>
+      </div>
+    </section>
+  </main>
 
-    <footer class="text-sm">
-      <p><a href="https://github.com/ashton22305/readmyreadings">Source on GitHub</a></p>
-    </footer>
-  </div>
+  <footer class="wrap py-8 text-sm text-forest-600">
+    <p><a href="https://github.com/ashton22305/readmyreadings">Source on GitHub</a></p>
+  </footer>
 </Layout>
 
 <script>
