@@ -8,6 +8,8 @@ export interface ReadingSegment {
 export interface Reading {
   fileName: string;
   segments: ReadingSegment[];
+  /** Some pages are scans that weren't read, because the model for them isn't downloaded. */
+  hasUnreadScans?: boolean;
 }
 
 /** A reading made of these paragraphs, leaving out empty ones. */

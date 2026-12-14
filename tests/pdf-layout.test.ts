@@ -33,6 +33,18 @@ describe('layOutPages', () => {
     expect(read.map((p) => p.split(' ')[0])).toEqual(['A', 'left', 'right']);
   });
 
+  it('reads three columns one after another', () => {
+    const column = (word: string, x: number) => lines(Array(8).fill(full(word)), x, 100, { size: 8 });
+    const read = layOutPages([page(...column('three', 390), ...column('one', 50), ...column('two', 220))]);
+    expect(read.map((p) => p.split(' ')[0])).toEqual(['one', 'two', 'three']);
+  });
+
+  it('does not join whole lines that nearly touch', () => {
+    const column = (word: string, x: number) => lines(Array(8).fill(full(word)), x, 100);
+    const read = (wholeLines: boolean) => layOutPages([{ ...page(...column('left', 50), ...column('right', 254)), wholeLines }]).length;
+    expect(read(true)).toBe(2);
+  });
+
   it('reads a table row by row', () => {
     const rows = [1, 2, 3, 4, 5].flatMap((n) => [item(`a${n}`, 50, 100 + n * 12), item(`b${n}`, 300, 100 + n * 12)]);
     expect(layOutPages([page(...rows)]).join(' ')).toBe('a1 b1 a2 b2 a3 b3 a4 b4 a5 b5');

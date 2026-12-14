@@ -7,19 +7,21 @@
  * on the page, and a paragraph that runs over to the next page or column is two.
  */
 import { findGutter, splitColumns } from './columns';
-import { commonSize, joinPieces, mostCommon, tally, type Line, type TextItem } from './lines';
+import { commonSize, joinPieces, makeLine, mostCommon, tally, type Line, type TextItem } from './lines';
 import { groupParagraphs, measureLeading } from './paragraphs';
 
 export interface PageText {
   width: number;
   height: number;
   items: TextItem[];
+  /** Whether each item is a whole line already, as on a scanned page, so that neighbours mustn't be joined. */
+  wholeLines?: boolean;
 }
 
 export function layOutPages(pages: PageText[]): string[] {
   const bodySize = commonSize(pages.flatMap((page) => page.items));
   // Text at an angle, such as a sideways table or a stamp up the margin, is laid out by itself, after the rest of its page.
-  const layers = pages.map((page) => layersOf(page).map((items) => joinPieces(items, bodySize)));
+  const layers = pages.map((page) => layersOf(page).map((items) => (page.wholeLines ? items.map((item) => makeLine([item])) : joinPieces(items, bodySize))));
   const gutters = usualGutters(layers.map(([main]) => main ?? []));
   const columns = layers.flatMap((layer, page) => layer.flatMap((lines) => splitColumns(lines, gutters[page % 2])));
   const leading = measureLeading(columns);

@@ -1,4 +1,5 @@
 import type { Reading } from '../reading/types';
+import type { ExtractOptions } from './options';
 import { detectFormat, INPUT_FORMATS } from './formats';
 import { extractPlainText } from './text';
 
@@ -23,7 +24,7 @@ function suggestion(): string {
   return `Try a ${new Intl.ListFormat('en', { type: 'disjunction' }).format(ready)} file.`;
 }
 
-export async function extractDocument(file: InputFile): Promise<Reading> {
+export async function extractDocument(file: InputFile, options?: ExtractOptions): Promise<Reading> {
   const format = detectFormat(file.name, file.type);
   if (!format) {
     throw new UnsupportedFormatError(`Can't read "${file.name}". ${suggestion()}`);
@@ -37,7 +38,7 @@ export async function extractDocument(file: InputFile): Promise<Reading> {
       return extractPlainText(file.name, await file.text());
     case 'pdf': {
       const { extractPdf } = await import('./pdf');
-      return extractPdf(file.name, await file.arrayBuffer());
+      return extractPdf(file.name, await file.arrayBuffer(), options);
     }
     case 'docx': {
       const { extractDocx } = await import('./docx');

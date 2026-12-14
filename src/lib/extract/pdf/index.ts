@@ -1,44 +1,121 @@
-import type { PDFPageProxy } from 'pdfjs-dist';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 // The legacy build also runs in browsers a few years old; the default one needs the very latest.
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
+import jbig2Url from 'pdfjs-dist/wasm/jbig2.wasm?url';
+import openjpegUrl from 'pdfjs-dist/wasm/openjpeg.wasm?url';
+import qcmsUrl from 'pdfjs-dist/wasm/qcms_bg.wasm?url';
 import { toReading, type Reading } from '../../reading/types';
+import { toPageText } from '../../scan/page-text';
+import { ScannerError, withScanner } from '../../scan/scanner';
+import { ScanNeededError, type ExtractOptions } from '../options';
 import { layOutPages, type PageText } from './layout';
 import type { TextItem } from './lines';
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
-/** PDFs that have text in them: every piece of text on every page, put back into paragraphs. */
-export async function extractPdf(fileName: string, data: ArrayBuffer): Promise<Reading> {
-  const pages = await readPages(data);
-  if (!pages.some((page) => page.items.length)) {
-    throw new Error("This PDF has no text in it. It may be a scan, and those can't be read yet.");
+/** pdf.js asks for its picture decoders by name. They're loaded only when a page needs one, as scans often do. */
+const DECODERS: Record<string, string> = { 'jbig2.wasm': jbig2Url, 'openjpeg.wasm': openjpegUrl, 'qcms_bg.wasm': qcmsUrl };
+class BinaryDataFactory {
+  async fetch({ filename }: { filename: string }): Promise<Uint8Array> {
+    const url = DECODERS[filename];
+    if (!url) throw new Error(`${filename} isn't included`);
+    return new Uint8Array(await (await fetch(url)).arrayBuffer());
   }
-  return toReading(fileName, layOutPages(pages));
 }
 
-async function readPages(data: ArrayBuffer): Promise<PageText[]> {
-  // Only the text is needed, so don't install fonts in the page or decode pictures.
-  const task = pdfjs.getDocument({ data, disableFontFace: true, maxImageSize: 1, verbosity: pdfjs.VerbosityLevel.ERRORS });
+/** Dots per inch to draw a scanned page at, and the most dots along its longest side. */
+const SCAN_DPI = 200;
+const MAX_SIDE = 2800;
+
+/** PDFs: the text on every page, put back into paragraphs. Pages that are only pictures are read with `options.scanFiles`, if they're given. */
+export async function extractPdf(fileName: string, data: ArrayBuffer, options: ExtractOptions = {}): Promise<Reading> {
+  // Only the text is needed, so don't install fonts in the page.
+  const task = pdfjs.getDocument({
+    data,
+    disableFontFace: true,
+    useWorkerFetch: false,
+    BinaryDataFactory,
+    verbosity: pdfjs.VerbosityLevel.ERRORS,
+  });
+  const stop = () => void task.destroy();
+  options.signal?.addEventListener('abort', stop, { once: true });
   try {
     const pdf = await task.promise;
     const pages: PageText[] = [];
     // One page at a time, to keep memory low in long books.
-    for (let number = 1; number <= pdf.numPages; number++) {
-      const page = await pdf.getPage(number);
-      pages.push(await readPage(page));
-      page.cleanup();
+    for (let number = 1; number <= pdf.numPages; number++) pages.push(await withPage(pdf, number, readText));
+    const withoutText = pages.flatMap((page, i) => (page.items.length ? [] : [i]));
+
+    let hasUnreadScans = false;
+    if (withoutText.length && options.scanFiles) {
+      await withScanner(options.scanFiles, async (scanner) => {
+        for (const [done, i] of withoutText.entries()) {
+          options.signal?.throwIfAborted();
+          options.onProgress?.(done, withoutText.length);
+          pages[i] = await withPage(pdf, i + 1, async (page) => {
+            const { image, scale } = await draw(page);
+            const { width, height } = page.getViewport({ scale: 1 });
+            return toPageText(await scanner.read(image), width, height, scale);
+          });
+        }
+      });
+    } else {
+      for (const i of withoutText) if ((hasUnreadScans ||= await withPage(pdf, i + 1, hasPicture))) break;
     }
-    return pages;
+
+    if (!pages.some((page) => page.items.length)) {
+      if (hasUnreadScans) throw new ScanNeededError();
+      throw new NoTextError();
+    }
+    return { ...toReading(fileName, layOutPages(pages)), ...(hasUnreadScans ? { hasUnreadScans } : {}) };
   } catch (cause) {
-    const locked = cause instanceof Error && cause.name === 'PasswordException';
-    throw new Error(locked ? 'This PDF has a password. Save a copy without one to open it here.' : "This PDF can't be read. It may be damaged.", { cause });
+    options.signal?.throwIfAborted();
+    if (cause instanceof ScanNeededError || cause instanceof NoTextError || cause instanceof ScannerError) throw cause;
+    const name = cause instanceof Error ? cause.name : '';
+    if (name === 'PasswordException') throw new Error('This PDF has a password. Save a copy without one to open it here.', { cause });
+    throw new Error("This PDF can't be read. It may be damaged.", { cause });
   } finally {
+    options.signal?.removeEventListener('abort', stop);
     await task.destroy();
   }
 }
 
-async function readPage(page: PDFPageProxy): Promise<PageText> {
+class NoTextError extends Error {
+  message = 'No text was found in this PDF.';
+}
+
+async function withPage<T>(pdf: PDFDocumentProxy, number: number, use: (page: PDFPageProxy) => Promise<T>): Promise<T> {
+  const page = await pdf.getPage(number);
+  try {
+    return await use(page);
+  } finally {
+    page.cleanup();
+  }
+}
+
+/** Whether there's a picture on the page, rather than nothing at all. */
+async function hasPicture(page: PDFPageProxy): Promise<boolean> {
+  const { fnArray } = await page.getOperatorList();
+  const { paintImageXObject, paintImageMaskXObject, paintInlineImageXObject, paintImageMaskXObjectGroup } = pdfjs.OPS;
+  return fnArray.some((op) => [paintImageXObject, paintImageMaskXObject, paintInlineImageXObject, paintImageMaskXObjectGroup].includes(op as never));
+}
+
+async function draw(page: PDFPageProxy): Promise<{ image: ImageBitmap; scale: number }> {
+  const size = page.getViewport({ scale: 1 });
+  const scale = Math.min(SCAN_DPI / 72, MAX_SIDE / Math.max(size.width, size.height));
+  const viewport = page.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  await page.render({ canvas, viewport }).promise;
+  const image = await createImageBitmap(canvas);
+  // Safari keeps a canvas's memory for a while unless it's emptied.
+  canvas.width = canvas.height = 0;
+  return { image, scale };
+}
+
+async function readText(page: PDFPageProxy): Promise<PageText> {
   const viewport = page.getViewport({ scale: 1 });
   const { items: found } = await page.getTextContent();
   const items: TextItem[] = [];
