@@ -20,7 +20,7 @@ export const isScanModelCached = () => allCached(CACHE, Object.values(URLS));
 /** Download the files, or take them from the browser's cache, reporting progress from 0 to 1. */
 export async function loadScanModel(onProgress?: (fraction: number) => void): Promise<ScanFiles> {
   // Where the browser doesn't allow a cache, such as on a page without HTTPS, the files are downloaded each visit.
-  const cache = await caches.open(CACHE).catch(() => undefined);
+  const cache = typeof caches === 'undefined' ? undefined : await caches.open(CACHE).catch(() => undefined);
   const total = Object.values(SIZES).reduce((a, b) => a + b, 0);
   let loaded = 0;
   const load = async (name: keyof ScanFiles): Promise<ArrayBuffer> => {
