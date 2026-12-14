@@ -56,6 +56,13 @@ test('opens a Word document, and explains one it cannot read', async ({ page }) 
   await expect(page.getByRole('alert')).toContainText("can't be read");
 });
 
+test('opens a slideshow', async ({ page }) => {
+  const content =
+    '<o:document-content xmlns:o="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:d="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:t="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><o:body><o:presentation><d:page><d:frame><t:p>First slide.</t:p></d:frame></d:page><d:page><t:p>Second slide.</t:p></d:page></o:presentation></o:body></o:document-content>';
+  await open(page, { ...textFile('talk.odp', ''), buffer: Buffer.from(zipSync({ 'content.xml': strToU8(content) })) });
+  await expect(parts(page)).toHaveText(['First slide.', 'Second slide.']);
+});
+
 test('opens a file dropped on the page', async ({ page }) => {
   const data = await page.evaluateHandle(() => {
     const transfer = new DataTransfer();
