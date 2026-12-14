@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { exportReading, toWebVtt } from '../src/lib/export/formats';
 import { wavBlob, wavHeader } from '../src/lib/export/wav';
-import { readChpl } from '../src/lib/export/mp4-chapters';
 import type { ReadingScript } from '../src/lib/reading/types';
 import { estimateSeconds, PlaceholderEngine } from '../src/lib/tts/engine';
 import { generateAudio, toInt16 } from '../src/lib/tts/generate';
@@ -97,15 +96,11 @@ describe('exportReading', () => {
     expect(progress.at(-1)).toBeCloseTo(1);
   }, 30_000);
 
-  it('encodes an M4B audiobook with its chapters', async () => {
-    const twoChapters: ReadingScript = {
-      ...script,
-      segments: [...script.segments, { id: 's3', kind: 'heading', text: 'Chapter two', sourceBlockIds: ['b3'] }],
-    };
-    const audio = await generateAudio(twoChapters, new PlaceholderEngine(), { voiceId: 'placeholder', speed: 1 });
-    const m4b = await exportReading('m4b', twoChapters, audio);
+  it('encodes an M4B audiobook', async () => {
+    const audio = await generateAudio(script, new PlaceholderEngine(), { voiceId: 'placeholder', speed: 1 });
+    const m4b = await exportReading('m4b', script, audio);
     const bytes = new Uint8Array(await m4b.data.arrayBuffer());
+    expect(m4b.fileName).toBe('paper.m4b');
     expect(new TextDecoder().decode(bytes.slice(4, 8))).toBe('ftyp');
-    expect(readChpl(bytes).map((c) => c.title)).toEqual(['Chapter one', 'Chapter two']);
   }, 30_000);
 });

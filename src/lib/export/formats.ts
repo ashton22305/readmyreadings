@@ -17,7 +17,7 @@ export interface OutputFormat {
 }
 
 export const OUTPUT_FORMATS: OutputFormat[] = [
-  { id: 'm4b', label: 'Audiobook (M4B, with chapters)', extension: '.m4b', mimeType: 'audio/mp4' },
+  { id: 'm4b', label: 'Audiobook (M4B)', extension: '.m4b', mimeType: 'audio/mp4' },
   { id: 'mp3', label: 'MP3', extension: '.mp3', mimeType: 'audio/mpeg' },
   { id: 'opus', label: 'Opus (smallest)', extension: '.opus', mimeType: 'audio/ogg' },
   { id: 'wav', label: 'WAV (uncompressed)', extension: '.wav', mimeType: 'audio/wav' },
@@ -84,8 +84,7 @@ async function encodeCompressed(
   const output = new mb.Output({
     format:
       format === 'm4b'
-        ? // The index goes after the audio so chapters can be added without moving it.
-          new mb.Mp4OutputFormat({ fastStart: false })
+        ? new mb.Mp4OutputFormat()
         : format === 'mp3'
           ? new mb.Mp3OutputFormat()
           : new mb.OggOutputFormat(),
@@ -140,14 +139,10 @@ export async function exportReading(
       return file(toWebVtt(audio));
     case 'txt':
       return file(scriptToText(script));
+    case 'm4b':
     case 'mp3':
     case 'opus':
       return file((await encodeCompressed(format.id, audio, title, onProgress)) as BlobPart);
-    case 'm4b': {
-      const { addMp4Chapters } = await import('./mp4-chapters');
-      const mp4 = await encodeCompressed('m4b', audio, title, onProgress);
-      return file(addMp4Chapters(mp4, audio.chapters, audio.durationSeconds, title) as BlobPart);
-    }
     default:
       throw new ExportError(`Unknown format "${formatId}".`);
   }
