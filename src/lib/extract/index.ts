@@ -35,6 +35,10 @@ export async function extractDocument(file: InputFile): Promise<Reading> {
     case 'text':
     case 'markdown':
       return extractPlainText(file.name, await file.text());
+    case 'pdf': {
+      const { extractPdf } = await import('./pdf');
+      return extractPdf(file.name, await file.arrayBuffer());
+    }
     case 'docx': {
       const { extractDocx } = await import('./docx');
       return extractDocx(file.name, new Uint8Array(await file.arrayBuffer()));

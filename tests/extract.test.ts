@@ -30,7 +30,7 @@ describe('extractDocument', () => {
   });
 
   it('explains which formats are not ready yet', async () => {
-    await expect(extractDocument(file('paper.pdf'))).rejects.toThrow("PDF files aren't supported yet. Try a .txt, .md, .docx, .pptx, or .epub file.");
+    await expect(extractDocument(file('photo.png'))).rejects.toThrow("Image files aren't supported yet. Try a .txt, .md, .pdf, .docx, .pptx, or .epub file.");
     await expect(extractDocument(file('x.exe'))).rejects.toBeInstanceOf(UnsupportedFormatError);
   });
 });
