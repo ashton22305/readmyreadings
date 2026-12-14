@@ -28,7 +28,7 @@ import '@fontsource-variable/figtree/wght.css';
               <li class="flex flex-wrap items-center justify-between gap-2 border-t py-3">
                 <span>
                   <span id={`${model.id}-name`}>{model.name}</span>
-                  {model.sizeMB && <span class="text-sm text-forest-600" data-model-size={model.id}> · {model.sizeMB} MB</span>}
+                  <span class="text-sm text-forest-600" data-model-size={model.id}> · {model.sizeMB} MB</span>
                 </span>
                 <span class="flex flex-wrap items-center gap-3">
                   {model.chooseDevice && (
@@ -47,11 +47,10 @@ import '@fontsource-variable/figtree/wght.css';
                   <button
                     id={`${model.id}-button`}
                     type="button"
-                    disabled={!model.available}
                     data-model-id={model.id}
                     aria-labelledby={`${model.id}-button ${model.id}-name`}
                   >
-                    {model.available ? 'Download' : 'Not available yet'}
+                    Download
                   </button>
                 </span>
               </li>
@@ -100,6 +99,13 @@ import '@fontsource-variable/figtree/wght.css';
           <ol id="preview-segments" class="preview max-h-[60vh] space-y-3 overflow-y-auto px-7 py-6" aria-labelledby="file-name"></ol>
         </div>
 
+        <div id="file-progress" class="flex items-center gap-4" hidden>
+          <label class="flex-1 space-y-1">
+            <span id="file-progress-text" class="block text-sm text-forest-600"></span>
+            <progress id="file-progress-bar" class="block w-full" value="0"></progress>
+          </label>
+          <button id="file-cancel-button" type="button">Cancel</button>
+        </div>
         <div id="error" role="alert" class="note border-danger text-danger" hidden></div>
       </div>
     </section>

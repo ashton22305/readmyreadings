@@ -1,11 +1,14 @@
 import { exportReading } from '../lib/export/formats';
 import { wavBlob } from '../lib/export/wav';
 import { extractDocument } from '../lib/extract';
+import { ScanNeededError } from '../lib/extract/options';
 import type { Reading } from '../lib/reading/types';
 import type { SpeechEngine } from '../lib/tts/engine';
 import { estimateAudioSeconds, generateAudio, type GeneratedAudio } from '../lib/tts/generate';
 import { BadOutputError, KokoroEngine } from '../lib/tts/kokoro';
 import { KOKORO_SIZE_MB, kokoroFileUrls, MODEL_CACHE } from '../lib/tts/kokoro-protocol';
+import { isScanModelCached, loadScanModel } from '../lib/scan/model';
+import type { ScanFiles } from '../lib/scan/scan-protocol';
 import { allCached, detectDevice, type Device } from '../lib/models/runtime';
 
 function $<T extends HTMLElement>(id: string): T {
@@ -26,6 +29,10 @@ export function startApp(): void {
   const ui = {
     error: $<HTMLDivElement>('error'),
     fileInput: $<HTMLInputElement>('file-input'),
+    fileProgress: $('file-progress'),
+    fileProgressText: $('file-progress-text'),
+    fileProgressBar: $<HTMLProgressElement>('file-progress-bar'),
+    fileCancelButton: $<HTMLButtonElement>('file-cancel-button'),
     filePicker: $('file-picker'),
     dropZone: $<HTMLLabelElement>('drop-zone'),
     openFile: $('open-file'),
@@ -48,6 +55,7 @@ export function startApp(): void {
     audioPlayer: $<HTMLAudioElement>('audio-player'),
     formatSelect: $<HTMLSelectElement>('format-select'),
     downloadButton: $<HTMLButtonElement>('download-button'),
+    scanModelButton: $<HTMLButtonElement>('scan-model-button'),
     speechModelButton: document.querySelector<HTMLButtonElement>('[data-model-id="speech-model"]'),
     speechModelSize: document.querySelector<HTMLElement>('[data-model-size="speech-model"]'),
     speechDeviceRadios: [...document.querySelectorAll<HTMLInputElement>('[data-model-device="speech-model"] input')],
@@ -134,21 +142,72 @@ export function startApp(): void {
     ui.previewSegments.scrollTop = 0;
   };
 
-  // Bumped for each file, so a slow one that finishes after a newer choice is ignored.
-  let fileLoadId = 0;
+  /** The model that reads scanned pages, once it's downloaded. */
+  let scanFiles: ScanFiles | undefined;
+  /** A file with scanned pages that couldn't be read without that model. It's opened again when the model is ready. */
+  let waitingForScans: File | undefined;
+  /** Stops opening a file that's still being read, so a slow one can't replace a newer choice. */
+  let opening: AbortController | undefined;
+
+  const stopOpening = () => {
+    opening?.abort();
+    opening = undefined;
+    waitingForScans = undefined;
+    ui.fileProgress.hidden = true;
+  };
 
   /** Open a file. If it can't be read, the file already open stays. */
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
-    const id = ++fileLoadId;
+    stopOpening();
     showError();
+    const { signal } = (opening = new AbortController());
     try {
-      const next = await extractDocument(file);
-      if (id === fileLoadId) setReading(next);
+      const next = await extractDocument(file, {
+        signal,
+        scanFiles,
+        onProgress: (done, total) => {
+          if (signal.aborted) return;
+          ui.fileProgress.hidden = false;
+          ui.fileProgressText.textContent = `Reading scanned page ${done + 1} of ${total}`;
+          ui.fileProgressBar.max = total;
+          ui.fileProgressBar.value = done;
+        },
+      });
+      if (signal.aborted) return;
+      setReading(next);
+      if (next.hasUnreadScans) {
+        waitingForScans = file;
+        showError('Some pages are scans and were left out. Download “Scanned pages” under Models to read them.');
+      }
     } catch (err) {
-      if (id === fileLoadId) showError(err instanceof Error ? err.message : String(err));
+      if (signal.aborted) return;
+      if (err instanceof ScanNeededError) waitingForScans = file;
+      showError(err instanceof Error ? err.message : String(err));
+    }
+    ui.fileProgress.hidden = true;
+  };
+  ui.fileCancelButton.addEventListener('click', stopOpening);
+
+  const downloadScanModel = async () => {
+    ui.scanModelButton.disabled = true;
+    ui.scanModelButton.textContent = 'Downloading';
+    try {
+      scanFiles = await loadScanModel((fraction) => {
+        ui.scanModelButton.textContent = `Downloading ${Math.round(fraction * 100)}%`;
+      });
+      ui.scanModelButton.textContent = 'Ready';
+      if (waitingForScans) void loadFile(waitingForScans);
+    } catch (err) {
+      ui.scanModelButton.disabled = false;
+      ui.scanModelButton.textContent = 'Try again';
+      showError(err instanceof Error ? err.message : String(err));
     }
   };
+  ui.scanModelButton.addEventListener('click', () => void downloadScanModel());
+  void isScanModelCached().then((cached) => {
+    if (cached && !ui.scanModelButton.disabled) void downloadScanModel();
+  });
 
   ui.fileInput.addEventListener('change', async () => {
     const file = ui.fileInput.files?.[0];
@@ -161,6 +220,7 @@ export function startApp(): void {
   });
   ui.replaceButton.addEventListener('click', () => ui.fileInput.click());
   ui.removeButton.addEventListener('click', () => {
+    stopOpening();
     showError();
     setReading(undefined);
     ui.fileInput.focus();

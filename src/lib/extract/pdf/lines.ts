@@ -42,7 +42,7 @@ export function commonSize(items: Iterable<{ text: string; size: number }>): num
   return mostCommon(counts) ?? 10;
 }
 
-function makeLine(pieces: TextItem[]): Line {
+export function makeLine(pieces: TextItem[]): Line {
   const items = [...pieces].sort((a, b) => a.x - b.x);
   const size = commonSize(items);
   // The line sits where its main text does, not its raised or lowered characters.

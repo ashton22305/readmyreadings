@@ -2,7 +2,7 @@
 
 Turn a reading into audio that sounds like a person reading it to you.
 
-Open a text, Markdown, Word, EPUB or PDF file, or a slideshow, pick a voice and speed, and download the result as audio, captions or text. Scanned pages and images are planned.
+Open a text, Markdown, Word, EPUB or PDF file, or a slideshow, pick a voice and speed, and download the result as audio, captions or text. Photos and images are planned.
 
 Everything runs in your browser on local models. Files are never uploaded, and no model is downloaded until you ask for it.
 
@@ -12,7 +12,8 @@ Live at **https://readmyreadings.ashtonsouth.me**.
 
 | Step | Today |
 | --- | --- |
-| Read the file | `.txt`, `.md`, `.docx`, `.pptx`, `.odp`, `.epub` and `.pdf` (if it has text), as written. Other file types are planned. |
+| Read the file | `.txt`, `.md`, `.docx`, `.pptx`, `.odp`, `.epub` and `.pdf`, as written. Other file types are planned. |
+| Scanned PDFs | [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)'s PP-OCRv6 tiny models, on the CPU. |
 | Speech | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), with 28 American and British English voices, on the CPU or the GPU. |
 | Export | M4B, MP3, Opus, WAV, captions (WebVTT) and text. |
 
@@ -25,7 +26,7 @@ file ──► extractor ──► Reading ──► SpeechEngine ──► Gene
          src/lib/extract  (paragraphs)  src/lib/tts                    src/lib/export
 ```
 
-- **Extractors** turn a file into a `Reading`: its paragraphs, as written and in order.
+- **Extractors** turn a file into a `Reading`: its paragraphs, as written and in order. Pages of a PDF that are only pictures go through `src/lib/scan` first.
 - **Speech engines** implement `SpeechEngine` (`src/lib/tts/engine.ts`). `generateAudio` speaks each paragraph, reports progress, and records when each one starts and ends.
 - **Exporters** turn the audio and text into files.
 

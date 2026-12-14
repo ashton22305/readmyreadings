@@ -19,13 +19,16 @@ let errors: Error[];
 test.beforeEach(async ({ page }) => {
   errors = [];
   page.on('pageerror', (e) => errors.push(e));
-  await page.route('**/kokoro.worker-*.js', async (route) =>
-    route.fulfill({
-      contentType: 'text/javascript',
-      headers: { 'Cross-Origin-Embedder-Policy': 'require-corp' },
-      body: await readFile(new URL('./fake-voice.js', import.meta.url), 'utf8'),
-    }),
-  );
+  for (const [worker, standIn] of [['kokoro', 'fake-voice'], ['scan', 'fake-scanner']]) {
+    await page.route(`**/${worker}.worker-*.js`, async (route) =>
+      route.fulfill({
+        contentType: 'text/javascript',
+        headers: { 'Cross-Origin-Embedder-Policy': 'require-corp' },
+        body: await readFile(new URL(`./${standIn}.js`, import.meta.url), 'utf8'),
+      }),
+    );
+  }
+  await page.route('https://huggingface.co/**', (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, body: 'model' }));
   await page.goto('/');
 });
 test.afterEach(() => expect(errors).toEqual([]));
@@ -56,7 +59,7 @@ test('opens a Word document, and explains one it cannot read', async ({ page }) 
   await expect(page.getByRole('alert')).toContainText("can't be read");
 });
 
-/** A one-page PDF, with these drawing instructions for its text. */
+/** A one-page PDF, with these drawing instructions. */
 function pdf(content: string) {
   const objects = [
     '<</Type/Catalog/Pages 2 0 R>>',
@@ -74,15 +77,26 @@ function pdf(content: string) {
   return Buffer.from(`${file}xref\n0 6\n0000000000 65535 f \n${offsets.join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${file.length}\n%%EOF`);
 }
 
-test('opens a PDF, and explains a scan and a damaged one', async ({ page }) => {
+test('opens a PDF, and explains an empty and a damaged one', async ({ page }) => {
   const paper = (buffer: Buffer) => ({ ...textFile('paper.pdf', ''), mimeType: 'application/pdf', buffer });
   await open(page, paper(pdf('BT /F 12 Tf 50 700 Td (First paragraph.) Tj 0 -40 Td (Second one.) Tj ET')));
   await expect(parts(page)).toHaveText(['First paragraph.', 'Second one.']);
   await open(page, paper(pdf('')));
-  await expect(page.getByRole('alert')).toContainText('has no text in it');
+  await expect(page.getByRole('alert')).toContainText('No text was found');
   await open(page, paper(Buffer.from('not a PDF')));
   await expect(page.getByRole('alert')).toContainText("can't be read");
   await expect(parts(page)).toHaveCount(2);
+});
+
+test('reads a scan once its model is downloaded', async ({ page }) => {
+  const scan = pdf('q 500 0 0 700 50 50 cm BI /W 1 /H 1 /CS /G /BPC 8 ID x EI Q');
+  await open(page, { name: 'scan.pdf', mimeType: 'application/pdf', buffer: scan });
+  await expect(page.getByRole('alert')).toContainText('This PDF is a scan.');
+  await page.getByRole('button', { name: 'Download Scanned pages' }).click();
+  // It opens by itself. The page is 600 by 800 points, drawn at 200 dots an inch.
+  await expect(parts(page)).toHaveText(['Scanned page 1.', 'It is 1667 by 2223.']);
+  await expect(page.locator('#error')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Ready Scanned pages' })).toBeDisabled();
 });
 
 test('keeps the last file chosen when an earlier one is slower to open', async ({ page }) => {
