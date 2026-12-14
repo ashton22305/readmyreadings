@@ -6,26 +6,27 @@ import { extractPlainText } from '../src/lib/extract/text';
 const file = (name: string, content = '', type = '') => ({ name, type, text: async () => content });
 
 describe('extractPlainText', () => {
-  it('marks headings and lists, and leaves the words as written', () => {
-    const doc = extractPlainText(
+  it('splits paragraphs at blank lines and leaves the words as written', () => {
+    const reading = extractPlainText(
       'notes.md',
-      '# Title\n\nIt was there [sic] once.[1]\nIt wraps lines.\n\n- a list item\n\n[1] The source.\n\n1984\n',
+      '# Title\r\n\r\nDear John,\n\nit was there [sic] once.[1]\n  It wraps lines.\n\n\n- a list item\n\n1984\n\n[1] The source.\n',
     );
-    expect(doc.title).toBe('Title');
-    expect(doc.blocks).toEqual([
-      { id: 'b1', kind: 'heading', text: 'Title' },
-      { id: 'b2', kind: 'paragraph', text: 'It was there [sic] once.[1] It wraps lines.' },
-      { id: 'b3', kind: 'list-item', text: '- a list item' },
-      { id: 'b4', kind: 'paragraph', text: '[1] The source.' },
-      { id: 'b5', kind: 'paragraph', text: '1984' },
+    expect(reading.fileName).toBe('notes.md');
+    expect(reading.segments).toEqual([
+      { id: 's1', text: '# Title' },
+      { id: 's2', text: 'Dear John,' },
+      { id: 's3', text: 'it was there [sic] once.[1] It wraps lines.' },
+      { id: 's4', text: '- a list item' },
+      { id: 's5', text: '1984' },
+      { id: 's6', text: '[1] The source.' },
     ]);
   });
 });
 
 describe('extractDocument', () => {
   it('reads .txt files', async () => {
-    const doc = await extractDocument(file('a.TXT', 'Hello there.'));
-    expect(doc.blocks).toHaveLength(1);
+    const reading = await extractDocument(file('a.TXT', 'Hello there.'));
+    expect(reading.segments).toHaveLength(1);
   });
 
   it('explains which formats are not ready yet', async () => {

@@ -1,5 +1,4 @@
-import { scriptToText } from '../reading/plan';
-import type { ReadingScript } from '../reading/types';
+import type { Reading } from '../reading/types';
 import type { GeneratedAudio } from '../tts/generate';
 import { wavBlob } from './wav';
 
@@ -22,7 +21,7 @@ export const OUTPUT_FORMATS: OutputFormat[] = [
   { id: 'opus', label: 'Opus (smallest)', extension: '.opus', mimeType: 'audio/ogg' },
   { id: 'wav', label: 'WAV (uncompressed)', extension: '.wav', mimeType: 'audio/wav' },
   { id: 'vtt', label: 'Captions (WebVTT)', extension: '.vtt', mimeType: 'text/vtt' },
-  { id: 'txt', label: 'Reading script (text)', extension: '.txt', mimeType: 'text/plain' },
+  { id: 'txt', label: 'Text', extension: '.txt', mimeType: 'text/plain' },
 ];
 
 /** Bitrates for a mono speech track. */
@@ -118,14 +117,14 @@ async function encodeCompressed(
 
 export async function exportReading(
   formatId: string,
-  script: ReadingScript,
+  reading: Reading,
   audio: GeneratedAudio,
   onProgress?: (fraction: number) => void,
 ): Promise<ExportedFile> {
   const format = OUTPUT_FORMATS.find((f) => f.id === formatId);
   if (!format) throw new ExportError(`Unknown format "${formatId}".`);
-  const fileName = baseName(script.fileName) + format.extension;
-  const title = script.title ?? baseName(script.fileName);
+  const title = baseName(reading.fileName);
+  const fileName = title + format.extension;
   const file = (data: BlobPart | BlobPart[]) => ({
     fileName,
     mimeType: format.mimeType,
@@ -138,7 +137,7 @@ export async function exportReading(
     case 'vtt':
       return file(toWebVtt(audio));
     case 'txt':
-      return file(scriptToText(script));
+      return file(reading.segments.map((s) => s.text).join('\n\n') + '\n');
     case 'm4b':
     case 'mp3':
     case 'opus':

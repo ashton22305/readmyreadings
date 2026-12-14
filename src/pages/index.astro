@@ -3,7 +3,6 @@ import Layout from '../layouts/Layout.astro';
 import { acceptAttribute } from '../lib/extract/formats';
 import { MODEL_CATALOG } from '../lib/models/catalog';
 import { OUTPUT_FORMATS } from '../lib/export/formats';
-import { DEFAULT_READING_OPTIONS } from '../lib/reading/types';
 import '@fontsource/young-serif/latin-400.css';
 import '@fontsource-variable/figtree/wght.css';
 
@@ -93,10 +92,6 @@ import '@fontsource-variable/figtree/wght.css';
             </div>
           </div>
           <ol id="preview-segments" class="preview max-h-[60vh] space-y-3 overflow-y-auto px-7 py-6" aria-labelledby="file-name"></ol>
-          <details id="skipped" class="border-t px-7 py-3 text-sm text-forest-600" hidden>
-            <summary id="skipped-summary" class="cursor-pointer"></summary>
-            <ul id="skipped-list" class="mt-2 list-disc space-y-1 pl-6 line-through decoration-sage-400"></ul>
-          </details>
         </div>
 
         <div id="error" role="alert" class="note border-danger text-danger" hidden></div>
@@ -119,11 +114,6 @@ import '@fontsource-variable/figtree/wght.css';
               <input id="speed-input" name="speed" type="range" min="0.5" max="2" step="0.1" value="1" class="w-full" />
             </label>
           </div>
-          {/* Shows only when the open file has headings. */}
-          <label id="headings-option" class="flex items-center gap-2" hidden>
-            <input id="read-headings" type="checkbox" checked={DEFAULT_READING_OPTIONS.readHeadings} />
-            <span>Read headings</span>
-          </label>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
             <button id="generate-button" class="btn-primary" type="submit" disabled>Create audio</button>
             <button id="cancel-button" type="button" hidden>Cancel</button>
@@ -138,7 +128,6 @@ import '@fontsource-variable/figtree/wght.css';
 
         <div id="output" class="space-y-5" hidden>
           <audio id="audio-player" controls preload="metadata" class="w-full"></audio>
-          <ol id="chapters-list" class="flex flex-wrap gap-2" aria-label="Chapters"></ol>
           <div class="flex flex-wrap items-center gap-2">
             <select id="format-select" aria-label="File format">
               {

@@ -133,9 +133,8 @@
   }
 
   /*
-   * The reading preview. Headings look like headings instead of being
-   * labelled. While audio is being made, the part being read is marked with
-   * a plum edge.
+   * The text of the open file. While audio is being made, the part being
+   * read is marked with a plum edge.
    */
   .preview > li {
     border-left: 3px solid transparent;
@@ -143,12 +142,6 @@
     padding-left: calc(1rem - 3px);
     transition: border-color 0.15s, color 0.15s;
   }
-  .preview > li[data-kind='heading'] {
-    font-family: var(--font-display);
-    font-size: 1.25rem;
-    padding-top: 0.5rem;
-  }
-  .preview > li[data-kind='heading']:first-child { padding-top: 0; }
   .preview > li[data-state='done'] { color: var(--color-forest-600); }
   .preview > li[data-state='current'] { border-left-color: var(--color-plum-700); }
   @media (prefers-reduced-motion: reduce) {
