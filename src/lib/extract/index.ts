@@ -43,6 +43,10 @@ export async function extractDocument(file: InputFile): Promise<Reading> {
       const { extractDocx } = await import('./docx');
       return extractDocx(file.name, new Uint8Array(await file.arrayBuffer()));
     }
+    case 'slides': {
+      const { extractSlides } = await import('./slides');
+      return extractSlides(file.name, new Uint8Array(await file.arrayBuffer()));
+    }
     default:
       throw new UnsupportedFormatError(`${format.label} files aren't supported yet. ${suggestion()}`);
   }
