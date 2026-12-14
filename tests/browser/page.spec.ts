@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { strToU8, zipSync } from 'fflate';
 
 const textFile = (name: string, content: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(content) });
 const letter = textFile('letter.txt', 'Dear John,\n\nthank you for the book.\n\nGoodbye.');
@@ -44,6 +45,15 @@ test('opens, replaces and removes a file', async ({ page }) => {
   await page.getByRole('button', { name: 'Remove file' }).click();
   await expect(page.locator('#drop-zone')).toBeVisible();
   await expect(page.locator('#open-file')).toBeHidden();
+});
+
+test('opens a Word document, and explains one it cannot read', async ({ page }) => {
+  const xml = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>From Word.</w:t></w:r></w:p><w:p><w:r><w:t>Second.</w:t></w:r></w:p></w:body></w:document>';
+  const word = (data: Uint8Array) => ({ ...textFile('essay.docx', ''), buffer: Buffer.from(data) });
+  await open(page, word(zipSync({ 'word/document.xml': strToU8(xml) })));
+  await expect(parts(page)).toHaveText(['From Word.', 'Second.']);
+  await open(page, word(zipSync({ 'word/document.xml': strToU8('<broken') })));
+  await expect(page.getByRole('alert')).toContainText("can't be read");
 });
 
 test('opens a file dropped on the page', async ({ page }) => {
