@@ -1,7 +1,13 @@
 /**
- * Rewrites the full-precision Kokoro model so it runs correctly on WebGPU setups whose Slice and
- * ConvTranspose kernels return wrong numbers (seen in Firefox on Windows, Dec 2026), and whose sin()
- * loses accuracy for large angles. Each replacement computes the same thing with ops that work there:
+ * Rewrites the full-precision Kokoro model so it runs correctly on GPUs where ONNX Runtime's Slice and
+ * ConvTranspose shaders return wrong numbers and sin() loses accuracy for large angles.
+ *
+ * Seen on a recent Radeon on Windows (Dec 2026), where the original model is wrong in both Firefox and Chrome.
+ * Others report the same on Radeon cards, with ConvTranspose at fault on an RX 9070 XT:
+ * https://huggingface.co/JakeJamesDev/Kokoro-82M-v1.0-ONNX-Formamorph
+ * The cause isn't confirmed; the GPU driver is the main suspect. Both of ONNX Runtime's WebGPU backends are affected.
+ *
+ * Each replacement computes the same thing with ops that work there:
  *
  * - Slice → Gather of the same positions (Gather is correct where Slice is not).
  * - ConvTranspose in the waveform generator → a polyphase Conv: one Conv with out × stride channels,

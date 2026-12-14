@@ -252,7 +252,7 @@ export function startApp(): void {
   ui.cancelButton.addEventListener('click', () => running?.abort());
 
   // The speech model: download it on request, or start it straight away if the browser already has it.
-  // It runs on the CPU unless the user switches it to the GPU; on WebGPU some browsers and GPUs
+  // It runs on the CPU unless the user switches it to the GPU; on WebGPU some GPUs
   // produce noise instead of speech, so the CPU is the default.
   const DEVICE_KEY = 'speech-device';
   let speechDevice: Device = localStorage.getItem(DEVICE_KEY) === 'webgpu' ? 'webgpu' : 'wasm';
@@ -296,7 +296,7 @@ export function startApp(): void {
         if (loadId !== speechLoadId) return;
         loadingSpeech = undefined;
         if (err instanceof BadOutputError && speechDevice === 'webgpu') {
-          disableGpu('The GPU produced noise instead of speech in this browser.');
+          disableGpu('The GPU produced noise instead of speech on this device.');
           switchDevice('wasm');
           showError(err.message);
           return;

@@ -9,7 +9,7 @@ import * as ort from 'onnxruntime-web';
 import { wasmThreads } from '../models/runtime';
 import type { Voice } from './engine';
 import { patchKokoroForWebGpu, UnexpectedModelError, usesWebGpu } from './kokoro-patch';
-import { isPlausibleAudio, KOKORO_DTYPE, KOKORO_MODEL_ID, type FromWorker, type ToWorker } from './kokoro-protocol';
+import { isPlausibleAudio, KOKORO_DTYPE, KOKORO_MODEL_ID, KOKORO_REVISION, type FromWorker, type ToWorker } from './kokoro-protocol';
 import { splitForSpeech } from './split';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -21,6 +21,9 @@ const post = (message: FromWorker, transfer: Transferable[] = []) => self.postMe
 if (env.backends.onnx.wasm) {
   env.backends.onnx.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ort.env.versions.web}/dist/`;
 }
+
+// kokoro-js has no option for the model's version, so pin it in the download address. This worker loads no other model.
+env.remotePathTemplate = `{model}/resolve/${KOKORO_REVISION}/`;
 
 // transformers.js exposes the env of the runtime module it uses; if it's not this one, the wrapper below
 // would never be called (for example if the bundler ever loads two copies of the runtime).
@@ -128,13 +131,13 @@ self.addEventListener('message', async (event: MessageEvent<ToWorker>) => {
           progress_callback: (p) => post({ type: 'progress', progress: p as never }),
         });
         if (msg.device === 'webgpu') {
-          // Some browsers' WebGPU runs the model but returns garbage numbers; check before using it.
+          // Some GPUs run the model but return garbage numbers; check before using it.
           const test = await tts.generate('Test.', { voice: 'af_heart' });
           if (!isPlausibleAudio(test.audio)) {
             logStats(test.audio);
             post({
               type: 'load-error',
-              message: 'The GPU produced noise instead of speech in this browser, so speech is back on the CPU.',
+              message: 'The GPU produced noise instead of speech on this device, so speech is back on the CPU.',
               badOutput: true,
             });
             break;

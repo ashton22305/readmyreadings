@@ -86,7 +86,7 @@ describe('KokoroEngine', () => {
 describe('isPlausibleAudio', () => {
   it('accepts speech-like samples and rejects garbage', () => {
     expect(isPlausibleAudio(new Float32Array([0, 0.41, -0.3]))).toBe(true);
-    // What Firefox's WebGPU gave: a peak of 4e21.
+    // What a Radeon gave with the unmodified model: a peak of 4e21.
     expect(isPlausibleAudio(new Float32Array([0.1, 4.2e21]))).toBe(false);
     expect(isPlausibleAudio(new Float32Array([0.1, Number.NaN]))).toBe(false);
     expect(isPlausibleAudio(new Float32Array([]))).toBe(false);

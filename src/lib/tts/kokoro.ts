@@ -2,7 +2,7 @@ import { DownloadTracker, type Device } from '../models/runtime';
 import type { SpeechEngine, SpeechOptions, Voice } from './engine';
 import { KOKORO_SAMPLE_RATE, type FromWorker, type ToWorker } from './kokoro-protocol';
 
-/** The model loaded but its output was garbage, as happens with some browsers' WebGPU. */
+/** The model loaded but its output was garbage, as happens on some GPUs. */
 export class BadOutputError extends Error {
   name = 'BadOutputError';
 }
