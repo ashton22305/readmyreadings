@@ -63,8 +63,8 @@ export const INPUT_FORMATS: InputFormat[] = [
     label: 'EPUB',
     extensions: ['.epub'],
     mimeTypes: ['application/epub+zip'],
-    status: 'planned',
-    note: 'Not yet supported.',
+    status: 'ready',
+    note: 'Read directly. No model needed.',
   },
   {
     id: 'image',
