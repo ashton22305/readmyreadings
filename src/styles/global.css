@@ -137,6 +137,9 @@
    * read is marked with a plum edge.
    */
   .preview > li {
+    /* Lay out only the paragraphs on screen, so a whole book opens quickly. */
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 3rem;
     border-left: 3px solid transparent;
     margin-left: -1rem;
     padding-left: calc(1rem - 3px);

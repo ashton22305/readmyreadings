@@ -17,7 +17,7 @@ export interface InputFile {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
-/** "Try a .txt, .md, or .docx file." */
+/** "Try a .txt, .md, or .docx file.", with every format that can be read. */
 function suggestion(): string {
   const ready = INPUT_FORMATS.filter((f) => f.status === 'ready').map((f) => f.extensions[0]);
   return `Try a ${new Intl.ListFormat('en', { type: 'disjunction' }).format(ready)} file.`;
@@ -38,6 +38,10 @@ export async function extractDocument(file: InputFile): Promise<Reading> {
     case 'docx': {
       const { extractDocx } = await import('./docx');
       return extractDocx(file.name, new Uint8Array(await file.arrayBuffer()));
+    }
+    case 'epub': {
+      const { extractEpub } = await import('./epub');
+      return extractEpub(file.name, new Uint8Array(await file.arrayBuffer()));
     }
     default:
       throw new UnsupportedFormatError(`${format.label} files aren't supported yet. ${suggestion()}`);

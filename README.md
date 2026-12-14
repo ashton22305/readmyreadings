@@ -2,7 +2,7 @@
 
 Turn a reading into audio that sounds like a person reading it to you.
 
-Open a text, Markdown or Word file, pick a voice and speed, and download the result as audio, captions or text. PDFs, slides, EPUB and images are planned.
+Open a text, Markdown, Word or EPUB file, pick a voice and speed, and download the result as audio, captions or text. PDFs, slides and images are planned.
 
 Everything runs in your browser on local models. Files are never uploaded, and no model is downloaded until you ask for it.
 
@@ -12,7 +12,7 @@ Live at **https://readmyreadings.ashtonsouth.me**.
 
 | Step | Today |
 | --- | --- |
-| Read the file | `.txt`, `.md` and `.docx`, as written. Other file types are planned. |
+| Read the file | `.txt`, `.md`, `.docx` and `.epub`, as written. Other file types are planned. |
 | Speech | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), with 28 American and British English voices, on the CPU or the GPU. |
 | Export | M4B, MP3, Opus, WAV, captions (WebVTT) and text. |
 

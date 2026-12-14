@@ -56,6 +56,18 @@ test('opens a Word document, and explains one it cannot read', async ({ page }) 
   await expect(page.getByRole('alert')).toContainText("can't be read");
 });
 
+test('opens an EPUB, even with pages that are not strict XHTML', async ({ page }) => {
+  const xhtml = (body: string) => strToU8(`<html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body>${body}</body></html>`);
+  const book = zipSync({
+    'META-INF/container.xml': strToU8('<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>'),
+    'book.opf': strToU8('<package><manifest><item id="a" href="a.xhtml"/><item id="b" href="b.html"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>'),
+    'a.xhtml': xhtml('<p>Strict page.</p>'),
+    'b.html': strToU8('<html><body><p>Loose&nbsp;page.<br>With a break.<p>Second.</body></html>'),
+  });
+  await open(page, { ...textFile('book.epub', ''), buffer: Buffer.from(book) });
+  await expect(parts(page)).toHaveText(['Strict page.', 'Loose page. With a break.', 'Second.']);
+});
+
 test('opens a file dropped on the page', async ({ page }) => {
   const data = await page.evaluateHandle(() => {
     const transfer = new DataTransfer();
