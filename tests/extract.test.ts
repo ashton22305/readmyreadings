@@ -3,7 +3,7 @@ import { extractDocument, UnsupportedFormatError } from '../src/lib/extract';
 import { acceptAttribute, detectFormat } from '../src/lib/extract/formats';
 import { extractPlainText } from '../src/lib/extract/text';
 
-const file = (name: string, content = '', type = '') => ({ name, type, text: async () => content });
+const file = (name: string, content = '', type = '') => ({ name, type, text: async () => content, arrayBuffer: async () => new TextEncoder().encode(content).buffer });
 
 describe('extractPlainText', () => {
   it('splits paragraphs at blank lines and leaves the words as written', () => {
@@ -30,7 +30,7 @@ describe('extractDocument', () => {
   });
 
   it('explains which formats are not ready yet', async () => {
-    await expect(extractDocument(file('paper.pdf'))).rejects.toThrow("PDF files aren't supported yet. Try a .txt or .md file.");
+    await expect(extractDocument(file('paper.pdf'))).rejects.toThrow("PDF files aren't supported yet. Try a .txt, .md, or .docx file.");
     await expect(extractDocument(file('x.exe'))).rejects.toBeInstanceOf(UnsupportedFormatError);
   });
 });

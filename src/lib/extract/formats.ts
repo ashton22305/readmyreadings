@@ -44,8 +44,8 @@ export const INPUT_FORMATS: InputFormat[] = [
     label: 'Word document',
     extensions: ['.docx'],
     mimeTypes: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-    status: 'planned',
-    note: 'Not yet supported.',
+    status: 'ready',
+    note: 'Read directly. No model needed.',
   },
   {
     id: 'slides',
