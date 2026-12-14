@@ -5,14 +5,45 @@
  */
 import { env } from '@huggingface/transformers';
 import { KokoroTTS } from 'kokoro-js';
+import * as ort from 'onnxruntime-web';
 import { wasmThreads } from '../models/runtime';
 import type { Voice } from './engine';
+import { patchKokoroForWebGpu, UnexpectedModelError, usesWebGpu } from './kokoro-patch';
 import { isPlausibleAudio, KOKORO_DTYPE, KOKORO_MODEL_ID, type FromWorker, type ToWorker } from './kokoro-protocol';
 import { splitForSpeech } from './split';
 
 declare const self: DedicatedWorkerGlobalScope;
 
 const post = (message: FromWorker, transfer: Transferable[] = []) => self.postMessage(message, transfer);
+
+// transformers.js loads the runtime's WebAssembly from its own release, built for an older runtime;
+// load the files that match the runtime this site is built with.
+if (env.backends.onnx.wasm) {
+  env.backends.onnx.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ort.env.versions.web}/dist/`;
+}
+
+// transformers.js exposes the env of the runtime module it uses; if it's not this one, the wrapper below
+// would never be called (for example if the bundler ever loads two copies of the runtime).
+if ((env.backends.onnx as unknown) !== ort.env) {
+  console.warn('Speech model: transformers.js uses a different copy of ONNX Runtime, so the WebGPU fixes are off.');
+}
+
+// On WebGPU, hand the runtime a rewritten model that avoids the GPU kernels that give wrong numbers on
+// some setups (see kokoro-patch.ts). transformers.js creates its sessions through this same class.
+const createSession = ort.InferenceSession.create.bind(ort.InferenceSession);
+(ort.InferenceSession as { create: unknown }).create = (model: unknown, options?: unknown, ...rest: unknown[]) => {
+  if (model instanceof Uint8Array && usesWebGpu(options)) {
+    try {
+      const started = performance.now();
+      model = patchKokoroForWebGpu(model);
+      console.info(`Speech model: rewrote the model for WebGPU in ${Math.round(performance.now() - started)} ms.`);
+    } catch (err) {
+      if (!(err instanceof UnexpectedModelError)) throw err;
+      console.warn(`Speech model: running the model unchanged on WebGPU (${err.message}).`);
+    }
+  }
+  return (createSession as (...args: unknown[]) => unknown)(model, options, ...rest);
+};
 
 let tts: KokoroTTS | undefined;
 let device = '';
