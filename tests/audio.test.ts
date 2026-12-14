@@ -3,7 +3,7 @@ import { exportReading, toWebVtt } from '../src/lib/export/formats';
 import { wavBlob, wavHeader } from '../src/lib/export/wav';
 import type { ReadingScript } from '../src/lib/reading/types';
 import { estimateSeconds, PlaceholderEngine } from '../src/lib/tts/engine';
-import { generateAudio, toInt16 } from '../src/lib/tts/generate';
+import { estimateAudioSeconds, generateAudio, toInt16 } from '../src/lib/tts/generate';
 
 const script: ReadingScript = {
   fileName: 'paper.txt',
@@ -18,6 +18,16 @@ describe('estimateSeconds', () => {
   it('reads 155 words a minute at normal speed', () => {
     expect(estimateSeconds('word '.repeat(155))).toBeCloseTo(60);
     expect(estimateSeconds('word '.repeat(155), 2)).toBeCloseTo(30);
+  });
+});
+
+describe('estimateAudioSeconds', () => {
+  it('matches the audio made, pauses included, at any speed', async () => {
+    for (const speed of [0.5, 1, 2]) {
+      const audio = await generateAudio(script, new PlaceholderEngine(), { voiceId: 'placeholder', speed });
+      expect(estimateAudioSeconds(script, speed)).toBeCloseTo(audio.durationSeconds, 2);
+    }
+    expect(estimateAudioSeconds({ ...script, segments: [] })).toBe(0);
   });
 });
 

@@ -155,6 +155,17 @@ export function planReading(doc: SourceDocument, options: ReadingOptions): Readi
   return { fileName: doc.fileName, title: doc.title, segments, skipped };
 }
 
+/** The reading options that change anything for this document: those for kinds of text it contains. */
+export function relevantOptions(doc: SourceDocument): Set<keyof ReadingOptions> {
+  const kinds = new Set(doc.blocks.filter((b) => b.text.trim()).map((b) => b.kind));
+  const relevant = new Set<keyof ReadingOptions>();
+  if (kinds.has('footnote')) relevant.add('footnotes');
+  if (kinds.has('heading')) relevant.add('readHeadings');
+  if (kinds.has('caption')) relevant.add('readCaptions');
+  if (kinds.has('speaker-notes')) relevant.add('readSpeakerNotes');
+  return relevant;
+}
+
 /** The script as plain text: what will be spoken, one segment per paragraph. */
 export function scriptToText(script: ReadingScript): string {
   return script.segments.map((s) => s.text).join('\n\n') + '\n';
