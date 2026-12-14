@@ -55,8 +55,8 @@ export const INPUT_FORMATS: InputFormat[] = [
       'application/vnd.openxmlformats-officedocument.presentationml.presentation',
       'application/vnd.oasis.opendocument.presentation',
     ],
-    status: 'planned',
-    note: 'Not yet supported.',
+    status: 'ready',
+    note: 'Read directly. No model needed.',
   },
   {
     id: 'epub',
