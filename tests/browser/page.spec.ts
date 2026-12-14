@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
 
-const textFile = (name: string, content: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(content) });
+const textFile = (name: string, content: string): { name: string; mimeType: string; buffer: Buffer } => ({ name, mimeType: 'text/plain', buffer: Buffer.from(content) });
 const letter = textFile('letter.txt', 'Dear John,\n\nthank you for the book.\n\nGoodbye.');
 
 const open = (page: Page, file: ReturnType<typeof textFile>) => page.locator('#file-input').setInputFiles(file);
@@ -54,6 +54,50 @@ test('opens a Word document, and explains one it cannot read', async ({ page }) 
   await expect(parts(page)).toHaveText(['From Word.', 'Second.']);
   await open(page, word(zipSync({ 'word/document.xml': strToU8('<broken') })));
   await expect(page.getByRole('alert')).toContainText("can't be read");
+});
+
+/** A one-page PDF, with these drawing instructions for its text. */
+function pdf(content: string) {
+  const objects = [
+    '<</Type/Catalog/Pages 2 0 R>>',
+    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
+    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 600 800]/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>',
+    `<</Length ${content.length}>>stream\n${content}\nendstream`,
+    '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>',
+  ];
+  let file = '%PDF-1.4\n';
+  const offsets = objects.map((object, i) => {
+    const offset = file.length;
+    file += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return `${String(offset).padStart(10, '0')} 00000 n \n`;
+  });
+  return Buffer.from(`${file}xref\n0 6\n0000000000 65535 f \n${offsets.join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${file.length}\n%%EOF`);
+}
+
+test('opens a PDF, and explains a scan and a damaged one', async ({ page }) => {
+  const paper = (buffer: Buffer) => ({ ...textFile('paper.pdf', ''), mimeType: 'application/pdf', buffer });
+  await open(page, paper(pdf('BT /F 12 Tf 50 700 Td (First paragraph.) Tj 0 -40 Td (Second one.) Tj ET')));
+  await expect(parts(page)).toHaveText(['First paragraph.', 'Second one.']);
+  await open(page, paper(pdf('')));
+  await expect(page.getByRole('alert')).toContainText('has no text in it');
+  await open(page, paper(Buffer.from('not a PDF')));
+  await expect(page.getByRole('alert')).toContainText("can't be read");
+  await expect(parts(page)).toHaveCount(2);
+});
+
+test('keeps the last file chosen when an earlier one is slower to open', async ({ page }) => {
+  await page.evaluate(() => {
+    const read = File.prototype.text;
+    File.prototype.text = async function () {
+      if (this.name === 'slow.txt') await new Promise((resolve) => setTimeout(resolve, 500));
+      return read.call(this);
+    };
+  });
+  await open(page, textFile('slow.txt', 'Slow.'));
+  await open(page, textFile('quick.txt', 'Quick.'));
+  await expect(parts(page)).toHaveText(['Quick.']);
+  await page.waitForTimeout(700);
+  await expect(parts(page)).toHaveText(['Quick.']);
 });
 
 test('opens a file dropped on the page', async ({ page }) => {

@@ -1,0 +1,95 @@
+import { groupRows, median, mergeLines, type Line } from './lines';
+
+/** Fewest lines side by side that make columns. */
+const MIN_LINES = 4;
+
+/**
+ * Split a page's lines into the order a person reads them: down each column, then on to the next.
+ * Text as wide as both columns, such as a title, is read where it comes between them.
+ */
+export function splitColumns(lines: Line[], usual: number[] = []): Line[][] {
+  return split(lines, usual).map((part) => groupRows(part).map(mergeLines));
+}
+
+function split(lines: Line[], usual: number[]): Line[][] {
+  if (!lines.length) return [];
+  const gutter = findGutter(lines, usual);
+  if (gutter === undefined) return [lines];
+
+  // Rows that cross the gap between the columns divide the page into bands, each read column by column.
+  const parts: Line[][] = [];
+  let wide: Line[] = [];
+  let left: Line[] = [];
+  let right: Line[] = [];
+  const closeBand = () => {
+    if (left.length && right.length) {
+      if (wide.length) parts.push(wide);
+      wide = [];
+      parts.push(...split(left, []), ...split(right, []));
+    } else {
+      wide.push(...left, ...right);
+    }
+    left = [];
+    right = [];
+  };
+  for (const row of groupRows(lines)) {
+    if (row.some((line) => crosses(line, gutter))) {
+      closeBand();
+      wide.push(...row);
+    } else {
+      for (const line of row) (line.x1 <= gutter ? left : right).push(line);
+    }
+  }
+  closeBand();
+  if (wide.length) parts.push(wide);
+  return parts;
+}
+
+const crosses = (line: Line, x: number) => line.x0 < x - 1 && line.x1 > x + 1;
+
+/** The x just left of a right-hand column, if the lines are set in columns. */
+export function findGutter(lines: Line[], usual: number[] = []): number | undefined {
+  // Many lines of a right-hand column start at the same place.
+  const starts = new Map<number, number>();
+  for (const line of lines) {
+    const x = Math.round(line.x0);
+    starts.set(x, (starts.get(x) ?? 0) + 1);
+  }
+  let best: number | undefined;
+  let bestScore = 0;
+  for (const x of starts.keys()) {
+    const here = (starts.get(x) ?? 0) + (starts.get(x - 1) ?? 0) + (starts.get(x + 1) ?? 0);
+    if (here < MIN_LINES) continue;
+    const score = scoreGutter(lines, x - 2);
+    if (score > bestScore) [best, bestScore] = [x - 2, score];
+  }
+  // A page with a figure in one column may not show the gap clearly, so fall back on where the other pages have it.
+  return best ?? usual.find((x) => lines.some((l) => l.x1 < x) && lines.some((l) => l.x0 > x));
+}
+
+/** How many lines are part of text in columns, if the columns were divided at x. */
+function scoreGutter(lines: Line[], x: number): number {
+  let score = 0;
+  let left: Line[] = [];
+  let right: Line[] = [];
+  const closeBand = () => {
+    if (isProse(left) && isProse(right)) score += left.length + right.length;
+    left = [];
+    right = [];
+  };
+  for (const line of [...lines].sort((a, b) => a.y - b.y)) {
+    if (crosses(line, x)) closeBand();
+    else if (line.x1 <= x + 1) left.push(line);
+    else right.push(line);
+  }
+  closeBand();
+  return score;
+}
+
+/** Running text mostly fills its column; table cells and labels don't. */
+function isProse(column: Line[]): boolean {
+  if (column.length < MIN_LINES) return false;
+  const width = Math.max(...column.map((l) => l.x1)) - Math.min(...column.map((l) => l.x0));
+  const widths = column.map((l) => l.x1 - l.x0);
+  return median(widths) > width * 0.6 && median(column.map((l) => l.text.length)) >= 15;
+}

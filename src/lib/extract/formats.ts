@@ -36,8 +36,8 @@ export const INPUT_FORMATS: InputFormat[] = [
     label: 'PDF',
     extensions: ['.pdf'],
     mimeTypes: ['application/pdf'],
-    status: 'planned',
-    note: 'Not yet supported.',
+    status: 'ready',
+    note: 'Read directly, if it has text. No model needed.',
   },
   {
     id: 'docx',

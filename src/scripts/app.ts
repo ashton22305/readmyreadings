@@ -134,14 +134,19 @@ export function startApp(): void {
     ui.previewSegments.scrollTop = 0;
   };
 
+  // Bumped for each file, so a slow one that finishes after a newer choice is ignored.
+  let fileLoadId = 0;
+
   /** Open a file. If it can't be read, the file already open stays. */
   const loadFile = async (file: File | undefined) => {
     if (!file) return;
+    const id = ++fileLoadId;
     showError();
     try {
-      setReading(await extractDocument(file));
+      const next = await extractDocument(file);
+      if (id === fileLoadId) setReading(next);
     } catch (err) {
-      showError(err instanceof Error ? err.message : String(err));
+      if (id === fileLoadId) showError(err instanceof Error ? err.message : String(err));
     }
   };
 
