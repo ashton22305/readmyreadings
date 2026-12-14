@@ -1,0 +1,138 @@
+import { readFile } from 'node:fs/promises';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+const textFile = (name: string, content: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(content) });
+const letter = textFile('letter.txt', 'Dear John,\n\nthank you for the book.\n\nGoodbye.');
+
+const open = (page: Page, file: ReturnType<typeof textFile>) => page.locator('#file-input').setInputFiles(file);
+const parts = (page: Page) => page.locator('#preview-segments li');
+const voice = (page: Page) => page.getByRole('combobox', { name: /^Voice/ });
+const createAudio = (page: Page) => page.getByRole('button', { name: 'Create audio' });
+const getVoice = async (page: Page) => {
+  await page.getByRole('button', { name: 'Download Kokoro voice' }).click();
+  await expect(voice(page)).toBeEnabled();
+};
+
+let errors: Error[];
+test.beforeEach(async ({ page }) => {
+  errors = [];
+  page.on('pageerror', (e) => errors.push(e));
+  await page.route('**/kokoro.worker-*.js', async (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      headers: { 'Cross-Origin-Embedder-Policy': 'require-corp' },
+      body: await readFile(new URL('./fake-voice.js', import.meta.url), 'utf8'),
+    }),
+  );
+  await page.goto('/');
+});
+test.afterEach(() => expect(errors).toEqual([]));
+
+test('opens, replaces and removes a file', async ({ page }) => {
+  await open(page, letter);
+  await expect(page.locator('#drop-zone')).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'letter.txt' })).toBeVisible();
+  await expect(parts(page)).toHaveText(['Dear John,', 'thank you for the book.', 'Goodbye.']);
+
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Choose another file' }).click();
+  await (await chooser).setFiles(textFile('other.md', 'Another one.'));
+  await expect(page.getByRole('heading', { name: 'other.md' })).toBeVisible();
+  await expect(parts(page)).toHaveText(['Another one.']);
+
+  await page.getByRole('button', { name: 'Remove file' }).click();
+  await expect(page.locator('#drop-zone')).toBeVisible();
+  await expect(page.locator('#open-file')).toBeHidden();
+});
+
+test('opens a file dropped on the page', async ({ page }) => {
+  const data = await page.evaluateHandle(() => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File(['Dropped.'], 'dropped.txt', { type: 'text/plain' }));
+    return transfer;
+  });
+  await page.dispatchEvent('body', 'drop', { dataTransfer: data });
+  await expect(parts(page)).toHaveText(['Dropped.']);
+});
+
+test('keeps the open file when another one is not supported', async ({ page }) => {
+  await open(page, letter);
+  await open(page, { ...textFile('program.exe', 'x'), mimeType: 'application/octet-stream' });
+  await expect(page.getByRole('alert')).toContainText('Can\'t read "program.exe"');
+  await expect(parts(page)).toHaveCount(3);
+});
+
+test('needs a voice and a file before making audio', async ({ page }) => {
+  await expect(createAudio(page)).toBeDisabled();
+  await open(page, letter);
+  await expect(createAudio(page)).toBeDisabled();
+  await expect(voice(page)).toBeDisabled();
+  await getVoice(page);
+  await expect(createAudio(page)).toBeEnabled();
+  await page.getByRole('button', { name: 'Remove file' }).click();
+  await expect(createAudio(page)).toBeDisabled();
+});
+
+test('the predicted length follows the speed', async ({ page }) => {
+  await open(page, textFile('long.txt', 'word '.repeat(155 * 4)));
+  await expect(page.getByText('About 4 min of audio')).toBeVisible();
+  await page.getByRole('slider', { name: /^Speed/ }).fill('2');
+  await expect(page.getByText('About 2 min of audio')).toBeVisible();
+});
+
+test('makes audio that plays and downloads', async ({ page }) => {
+  await open(page, letter);
+  await getVoice(page);
+  await createAudio(page).click();
+  const player = page.locator('#audio-player');
+  await expect(player).toBeVisible();
+  // Three paragraphs of one second, with two pauses of 0.6 s.
+  await expect.poll(() => player.evaluate((a: HTMLAudioElement) => a.duration)).toBeCloseTo(4.2, 1);
+
+  const save = async (format: string) => {
+    await page.getByLabel('File format').selectOption(format);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download', exact: true }).click()]);
+    return { name: download.suggestedFilename(), data: await readFile(await download.path()) };
+  };
+  const wav = await save('wav');
+  expect(wav.name).toBe('letter.wav');
+  expect(wav.data.length).toBe(44 + 4.2 * 24_000 * 2);
+  const mp3 = await save('mp3');
+  expect(mp3.name).toBe('letter.mp3');
+  expect(mp3.data.length).toBeGreaterThan(10_000);
+  const m4b = await save('m4b');
+  expect(m4b.data.toString('latin1', 4, 8)).toBe('ftyp');
+  expect((await save('txt')).data.toString()).toBe('Dear John,\n\nthank you for the book.\n\nGoodbye.\n');
+});
+
+test('cancels, and recovers when the voice fails', async ({ page }) => {
+  await getVoice(page);
+  await open(page, textFile('slow.txt', 'One.\n\nwait'));
+  await createAudio(page).click();
+  await expect(parts(page).nth(1)).toHaveAttribute('data-state', 'current');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(createAudio(page)).toBeEnabled();
+  await expect(page.locator('#output')).toBeHidden();
+
+  await open(page, textFile('bad.txt', 'fail'));
+  await createAudio(page).click();
+  await expect(page.getByRole('alert')).toHaveText('The voice failed.');
+  await expect(createAudio(page)).toBeEnabled();
+});
+
+test('has no accessibility problems that can be found automatically', async ({ page }) => {
+  const check = async () => expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => [v.id, v.nodes.map((n) => n.html)])).toEqual([]);
+  await check();
+  await open(page, letter);
+  await getVoice(page);
+  await createAudio(page).click();
+  await expect(page.locator('#output')).toBeVisible();
+  await check();
+});
+
+test('fits a phone screen', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await open(page, textFile(`${'a-long-file-name-'.repeat(5)}.txt`, 'word '.repeat(100)));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});

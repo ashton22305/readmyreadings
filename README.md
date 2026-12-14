@@ -41,8 +41,11 @@ npm run dev      # http://localhost:4321
 npm test         # unit tests (Vitest)
 npm run check    # type check
 npm run build    # static site in dist/
+
+npx playwright install   # once, to download the test browsers
+npm run test:browser     # tests of the built site in Chromium, Firefox and WebKit
 ```
 
 ## Contributing
 
-`main` is protected: changes go through a pull request, and the **Test** and **Build** checks must pass before it can be merged. Every push to `main` deploys to GitHub Pages.
+`main` is protected: changes go through a pull request, and the **Test**, **Build** and **Browser** checks run on each one. **Test** and **Build** must pass before it can be merged. Every push to `main` deploys to GitHub Pages.
