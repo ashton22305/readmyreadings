@@ -32,8 +32,12 @@ export async function extractDocument(file: InputFile): Promise<SourceDocument> 
   }
   switch (format.id) {
     case 'text':
-    case 'markdown':
       return extractPlainText(file.name, await file.text());
+    case 'markdown': {
+      // The parser is only downloaded when a Markdown file is opened.
+      const { extractMarkdown } = await import('./markdown');
+      return extractMarkdown(file.name, await file.text());
+    }
     default:
       throw new UnsupportedFormatError(`${format.label} files aren't supported yet. ${suggestion()}`);
   }

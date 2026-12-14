@@ -2,7 +2,7 @@
 
 Turn a reading into audio that sounds like a person reading it to you.
 
-Upload a text file, Word document, PDF, slideshow or image. ReadMyReadings pulls out the text the way a human reader would read it aloud: page numbers and running headers are left out, footnotes are read where they are cited (or skipped), and paragraphs split across pages are read as one. You check the text, pick a voice and speed, and download the result as audio, an audiobook with chapters, captions, or the reading script.
+Open a reading in your browser: text and Markdown files today, with PDFs, Word documents, slides and images planned. ReadMyReadings pulls out the text the way a human reader would read it aloud: page numbers and running headers are left out, footnotes are read where they are cited (or skipped), and paragraphs split across pages are read as one. You check the text, pick a voice and speed, and download the result as audio, an audiobook, captions, or the reading script.
 
 Everything runs in your browser on local models. Files are never uploaded, and no model is downloaded until you ask for it.
 
@@ -10,14 +10,16 @@ Live at **https://readmyreadings.ashtonsouth.me**.
 
 ## Status
 
-This is an early skeleton. The whole flow works end to end, with no models wired up yet:
+Text and Markdown files can be turned into audio today. Other file types come next.
 
 | Step | Today |
 | --- | --- |
-| Read the file | `.txt` and `.md`. PDF, DOCX, slides, EPUB and images are listed but not supported yet. |
-| Plan the reading | Works: skips page furniture, places footnotes, joins split paragraphs. |
-| Speech | A placeholder engine makes silence of the right length. |
-| Export | WAV, WebVTT captions, reading script (.txt). MP3, M4B and Opus are planned. |
+| Read the file | `.txt` and `.md`. PDF, Word, slides, EPUB and images aren't supported yet. |
+| Plan the reading | Skips page furniture, places footnotes, joins split paragraphs. |
+| Speech | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), with 28 American and British English voices, on the CPU or the GPU. |
+| Export | M4B, MP3, Opus, WAV, captions (WebVTT) and the reading script (`.txt`). |
+
+Planned work is in the [issues](https://github.com/ashton22305/readmyreadings/issues), grouped into epics.
 
 ## How it fits together
 

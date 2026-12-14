@@ -25,13 +25,19 @@
     "astro": "^7.5.1",
     "fflate": "^0.8.4",
     "kokoro-js": "^1.2.1",
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-frontmatter": "^2.0.1",
+    "mdast-util-gfm": "^3.1.0",
     "mediabunny": "^1.66.7",
+    "micromark-extension-frontmatter": "^2.0.0",
+    "micromark-extension-gfm": "^3.0.0",
     "onnxruntime-web": "1.31.1",
     "pdfjs-dist": "^6.5.438",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@types/mdast": "^4.0.4",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"
   },
