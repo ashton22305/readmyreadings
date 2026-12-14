@@ -1,9 +1,9 @@
-/** Encode mono float samples (-1..1) as a 16-bit PCM WAV file. */
-export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array {
+/** The 44-byte header of a 16-bit mono PCM WAV file holding `sampleCount` samples. */
+export function wavHeader(sampleCount: number, sampleRate: number): Uint8Array {
   const bytesPerSample = 2;
-  const dataSize = samples.length * bytesPerSample;
-  const buffer = new ArrayBuffer(44 + dataSize);
-  const view = new DataView(buffer);
+  const dataSize = sampleCount * bytesPerSample;
+  const header = new Uint8Array(44);
+  const view = new DataView(header.buffer);
   const ascii = (offset: number, s: string) => {
     for (let i = 0; i < s.length; i++) view.setUint8(offset + i, s.charCodeAt(i));
   };
@@ -21,10 +21,20 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Uint8Array
   view.setUint16(34, 16, true); // bits per sample
   ascii(36, 'data');
   view.setUint32(40, dataSize, true);
+  return header;
+}
 
-  for (let i = 0; i < samples.length; i++) {
-    const s = Math.max(-1, Math.min(1, samples[i]));
-    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
-  }
-  return new Uint8Array(buffer);
+/** 16-bit chunks are little-endian on every platform browsers run on, so they can go into the file as they are. */
+function littleEndian(): boolean {
+  return new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+}
+
+/**
+ * A WAV file as a Blob built from the chunks, so the audio is never joined
+ * into one buffer in JavaScript memory.
+ */
+export function wavBlob(chunks: Int16Array[], sampleRate: number): Blob {
+  if (!littleEndian()) throw new Error('WAV export needs a little-endian device.');
+  const sampleCount = chunks.reduce((n, c) => n + c.length, 0);
+  return new Blob([wavHeader(sampleCount, sampleRate) as BlobPart, ...(chunks as BlobPart[])], { type: 'audio/wav' });
 }

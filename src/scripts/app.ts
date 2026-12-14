@@ -1,10 +1,13 @@
 import { exportReading } from '../lib/export/formats';
-import { encodeWav } from '../lib/export/wav';
+import { wavBlob } from '../lib/export/wav';
 import { extractDocument } from '../lib/extract';
 import { planReading } from '../lib/reading/plan';
 import type { FootnoteMode, ReadingOptions, ReadingScript, SourceDocument } from '../lib/reading/types';
 import { estimateSeconds, PlaceholderEngine, type SpeechEngine } from '../lib/tts/engine';
 import { generateAudio, type GeneratedAudio } from '../lib/tts/generate';
+import { BadOutputError, KokoroEngine } from '../lib/tts/kokoro';
+import { KOKORO_SIZE_MB, kokoroFileUrls, MODEL_CACHE } from '../lib/tts/kokoro-protocol';
+import { allCached, detectDevice, type Device } from '../lib/models/runtime';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -55,18 +58,22 @@ export function startApp(): void {
     chaptersList: $<HTMLOListElement>('chapters-list'),
     formatSelect: $<HTMLSelectElement>('format-select'),
     downloadButton: $<HTMLButtonElement>('download-button'),
+    speechModelButton: document.querySelector<HTMLButtonElement>('[data-model-id="speech-model"]'),
+    speechModelSize: document.querySelector<HTMLElement>('[data-model-size="speech-model"]'),
+    speechDeviceRadios: [...document.querySelectorAll<HTMLInputElement>('[data-model-device="speech-model"] input')],
   };
 
-  const engine: SpeechEngine = new PlaceholderEngine();
+  let engine: SpeechEngine = new PlaceholderEngine();
   let doc: SourceDocument | undefined;
   let script: ReadingScript | undefined;
   let audio: GeneratedAudio | undefined;
   let audioUrl: string | undefined;
   let running: AbortController | undefined;
 
-  for (const voice of engine.voices()) {
-    ui.voiceSelect.append(new Option(voice.name, voice.id));
-  }
+  const showVoices = () => {
+    ui.voiceSelect.replaceChildren(...engine.voices().map((voice) => new Option(voice.name, voice.id)));
+  };
+  showVoices();
 
   const showError = (message?: string) => {
     ui.error.textContent = message ?? '';
@@ -244,8 +251,113 @@ export function startApp(): void {
 
   ui.cancelButton.addEventListener('click', () => running?.abort());
 
+  // The speech model: download it on request, or start it straight away if the browser already has it.
+  // It runs on the CPU unless the user switches it to the GPU; on WebGPU some GPUs
+  // produce noise instead of speech, so the CPU is the default.
+  const DEVICE_KEY = 'speech-device';
+  let speechDevice: Device = localStorage.getItem(DEVICE_KEY) === 'webgpu' ? 'webgpu' : 'wasm';
+  let kokoro: KokoroEngine | undefined;
+  // Bumped whenever the device changes, so a load that finishes late is thrown away.
+  let speechLoadId = 0;
+  let loadingSpeech: Promise<void> | undefined;
+
+  const setModelButton = (text: string, disabled: boolean) => {
+    if (!ui.speechModelButton) return;
+    ui.speechModelButton.textContent = text;
+    ui.speechModelButton.disabled = disabled;
+  };
+
+  const showDevice = () => {
+    for (const radio of ui.speechDeviceRadios) radio.checked = radio.value === speechDevice;
+    if (ui.speechModelSize) ui.speechModelSize.textContent = ` · ${KOKORO_SIZE_MB[speechDevice]} MB`;
+  };
+
+  const loadSpeechModel = () => {
+    loadingSpeech ??= (async () => {
+      const loadId = speechLoadId;
+      setModelButton('Downloading', true);
+      try {
+        const loaded = await KokoroEngine.load(speechDevice, (fraction) => {
+          if (loadId === speechLoadId && fraction !== undefined) {
+            setModelButton(fraction < 1 ? `Downloading ${Math.round(fraction * 100)}%` : 'Starting', true);
+          }
+        });
+        if (loadId !== speechLoadId) {
+          loaded.dispose();
+          return;
+        }
+        if (running) running.abort();
+        kokoro = loaded;
+        engine = loaded;
+        showVoices();
+        clearAudio();
+        setModelButton('Ready', true);
+      } catch (err) {
+        if (loadId !== speechLoadId) return;
+        loadingSpeech = undefined;
+        if (err instanceof BadOutputError && speechDevice === 'webgpu') {
+          disableGpu('The GPU produced noise instead of speech on this device.');
+          switchDevice('wasm');
+          showError(err.message);
+          return;
+        }
+        setModelButton('Try again', false);
+        showError(err instanceof Error ? err.message : String(err));
+      }
+    })();
+    return loadingSpeech;
+  };
+
+  /** Start the model if this device's files are already downloaded; otherwise wait for the button. */
+  const startIfCached = async () => {
+    if (await allCached(MODEL_CACHE, kokoroFileUrls(speechDevice))) void loadSpeechModel();
+  };
+
+  const disableGpu = (reason: string) => {
+    const gpu = ui.speechDeviceRadios.find((r) => r.value === 'webgpu');
+    if (!gpu) return;
+    gpu.disabled = true;
+    gpu.closest('label')?.setAttribute('title', reason);
+  };
+
+  const switchDevice = (device: Device) => {
+    if (device === speechDevice) return;
+    speechDevice = device;
+    localStorage.setItem(DEVICE_KEY, device);
+    speechLoadId++;
+    loadingSpeech = undefined;
+    running?.abort();
+    kokoro?.dispose();
+    kokoro = undefined;
+    engine = new PlaceholderEngine();
+    showVoices();
+    clearAudio();
+    showDevice();
+    // Each device has its own model file, so switching may need a new download.
+    setModelButton('Download', false);
+    void startIfCached();
+  };
+
+  ui.speechModelButton?.addEventListener('click', () => void loadSpeechModel());
+  for (const radio of ui.speechDeviceRadios) {
+    radio.addEventListener('change', () => {
+      if (radio.checked) switchDevice(radio.value as Device);
+    });
+  }
+  showDevice();
+  void (async () => {
+    if ((await detectDevice()) !== 'webgpu') {
+      disableGpu("This browser can't use the GPU (WebGPU is off or unsupported).");
+      if (speechDevice === 'webgpu') {
+        speechDevice = 'wasm';
+        showDevice();
+      }
+    }
+    await startIfCached();
+  })();
+
   const showOutput = (result: GeneratedAudio) => {
-    audioUrl = URL.createObjectURL(new Blob([encodeWav(result.samples, result.sampleRate) as BlobPart], { type: 'audio/wav' }));
+    audioUrl = URL.createObjectURL(wavBlob(result.chunks, result.sampleRate));
     ui.audioPlayer.src = audioUrl;
     ui.output.hidden = false;
     ui.chaptersList.hidden = result.chapters.length < 2;
@@ -269,11 +381,16 @@ export function startApp(): void {
     );
   };
 
-  ui.downloadButton.addEventListener('click', () => {
+  ui.downloadButton.addEventListener('click', async () => {
     if (!script || !audio) return;
+    showError();
+    const label = ui.downloadButton.textContent;
+    ui.downloadButton.disabled = true;
     try {
-      const file = exportReading(ui.formatSelect.value, script, audio);
-      const url = URL.createObjectURL(new Blob([file.data as BlobPart], { type: file.mimeType }));
+      const file = await exportReading(ui.formatSelect.value, script, audio, (fraction) => {
+        ui.downloadButton.textContent = `Encoding ${Math.round(fraction * 100)}%`;
+      });
+      const url = URL.createObjectURL(file.data);
       const a = document.createElement('a');
       a.href = url;
       a.download = file.fileName;
@@ -281,6 +398,9 @@ export function startApp(): void {
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (err) {
       showError(err instanceof Error ? err.message : String(err));
+    } finally {
+      ui.downloadButton.textContent = label;
+      ui.downloadButton.disabled = false;
     }
   });
 }
