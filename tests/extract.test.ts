@@ -6,32 +6,27 @@ import { extractPlainText } from '../src/lib/extract/text';
 const file = (name: string, content = '', type = '') => ({ name, type, text: async () => content });
 
 describe('extractPlainText', () => {
-  it('labels headings, footnotes, page numbers and citations', () => {
-    const doc = extractPlainText(
+  it('splits paragraphs at blank lines and leaves the words as written', () => {
+    const reading = extractPlainText(
       'notes.md',
-      '# Title\n\nFirst paragraph cites a source.[1]\nIt wraps lines.\n\n- a list item\n\n[1] The source.\n\n12\n',
+      '# Title\r\n\r\nDear John,\n\nit was there [sic] once.[1]\n  It wraps lines.\n\n\n- a list item\n\n1984\n\n[1] The source.\n',
     );
-    expect(doc.title).toBe('Title');
-    expect(doc.blocks).toEqual([
-      { id: 'b1', kind: 'heading', text: 'Title' },
-      { id: 'b2', kind: 'paragraph', text: 'First paragraph cites a source. It wraps lines.', footnoteRefs: ['1'] },
-      { id: 'b3', kind: 'list-item', text: '- a list item' },
-      { id: 'b4', kind: 'footnote', text: 'The source.', footnoteId: '1' },
-      { id: 'b5', kind: 'page-number', text: '12' },
+    expect(reading.fileName).toBe('notes.md');
+    expect(reading.segments).toEqual([
+      { id: 's1', text: '# Title' },
+      { id: 's2', text: 'Dear John,' },
+      { id: 's3', text: 'it was there [sic] once.[1] It wraps lines.' },
+      { id: 's4', text: '- a list item' },
+      { id: 's5', text: '1984' },
+      { id: 's6', text: '[1] The source.' },
     ]);
-  });
-
-  it('understands Markdown footnote syntax', () => {
-    const doc = extractPlainText('a.md', 'Claim.[^n]\n\n[^n]: Evidence.');
-    expect(doc.blocks[0]).toMatchObject({ text: 'Claim.', footnoteRefs: ['n'] });
-    expect(doc.blocks[1]).toMatchObject({ kind: 'footnote', footnoteId: 'n', text: 'Evidence.' });
   });
 });
 
 describe('extractDocument', () => {
   it('reads .txt files', async () => {
-    const doc = await extractDocument(file('a.TXT', 'Hello there.'));
-    expect(doc.blocks).toHaveLength(1);
+    const reading = await extractDocument(file('a.TXT', 'Hello there.'));
+    expect(reading.segments).toHaveLength(1);
   });
 
   it('explains which formats are not ready yet', async () => {

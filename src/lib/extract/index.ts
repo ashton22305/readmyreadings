@@ -1,4 +1,4 @@
-import type { SourceDocument } from '../reading/types';
+import type { Reading } from '../reading/types';
 import { detectFormat, INPUT_FORMATS } from './formats';
 import { extractPlainText } from './text';
 
@@ -22,7 +22,7 @@ function suggestion(): string {
   return `Try a ${ready.join(' or ')} file.`;
 }
 
-export async function extractDocument(file: InputFile): Promise<SourceDocument> {
+export async function extractDocument(file: InputFile): Promise<Reading> {
   const format = detectFormat(file.name, file.type);
   if (!format) {
     throw new UnsupportedFormatError(`Can't read "${file.name}". ${suggestion()}`);

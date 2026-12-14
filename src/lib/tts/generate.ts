@@ -1,14 +1,8 @@
-import type { ReadingScript, SegmentKind } from '../reading/types';
+import type { Reading } from '../reading/types';
 import { estimateSeconds, type SpeechEngine, type SpeechOptions } from './engine';
-
-export interface Chapter {
-  title: string;
-  startSeconds: number;
-}
 
 export interface SegmentTiming {
   segmentId: string;
-  kind: SegmentKind;
   text: string;
   startSeconds: number;
   endSeconds: number;
@@ -24,8 +18,6 @@ export interface GeneratedAudio {
   chunks: Int16Array[];
   sampleCount: number;
   durationSeconds: number;
-  /** One per heading; the start of an audiobook chapter. */
-  chapters: Chapter[];
   timings: SegmentTiming[];
 }
 
@@ -45,10 +37,10 @@ export interface GenerateOptions extends SpeechOptions {
 /** The silence between segments. */
 const PAUSE_SECONDS = 0.6;
 
-/** About how long a script's audio will be. The pauses stay the same length at any speed. */
-export function estimateAudioSeconds(script: ReadingScript, speed = 1): number {
-  const speech = script.segments.reduce((sum, s) => sum + estimateSeconds(s.text, speed), 0);
-  return speech + Math.max(0, script.segments.length - 1) * PAUSE_SECONDS;
+/** About how long a reading's audio will be. The pauses stay the same length at any speed. */
+export function estimateAudioSeconds(reading: Reading, speed = 1): number {
+  const speech = reading.segments.reduce((sum, s) => sum + estimateSeconds(s.text, speed), 0);
+  return speech + Math.max(0, reading.segments.length - 1) * PAUSE_SECONDS;
 }
 
 /** Float samples (-1..1) to 16-bit PCM, clamping anything out of range. */
@@ -61,9 +53,9 @@ export function toInt16(samples: Float32Array): Int16Array {
   return out;
 }
 
-/** Speak every segment of a script in order, keeping each segment's audio as its own chunk. */
+/** Speak every segment of a reading in order, keeping each segment's audio as its own chunk. */
 export async function generateAudio(
-  script: ReadingScript,
+  reading: Reading,
   engine: SpeechEngine,
   options: GenerateOptions,
 ): Promise<GeneratedAudio> {
@@ -71,25 +63,23 @@ export async function generateAudio(
   const rate = engine.sampleRate;
   const pause = new Int16Array(Math.round(pauseSeconds * rate));
   const chunks: Int16Array[] = [];
-  const chapters: Chapter[] = [];
   const timings: SegmentTiming[] = [];
   let cursor = 0;
 
-  for (const [i, segment] of script.segments.entries()) {
+  for (const [i, segment] of reading.segments.entries()) {
     signal?.throwIfAborted();
     const audio = toInt16(await engine.synthesize(segment.text, options, signal));
     const start = cursor / rate;
-    if (segment.kind === 'heading') chapters.push({ title: segment.text, startSeconds: start });
     chunks.push(audio);
     cursor += audio.length;
-    timings.push({ segmentId: segment.id, kind: segment.kind, text: segment.text, startSeconds: start, endSeconds: cursor / rate });
-    if (i < script.segments.length - 1 && pause.length) {
+    timings.push({ segmentId: segment.id, text: segment.text, startSeconds: start, endSeconds: cursor / rate });
+    if (i < reading.segments.length - 1 && pause.length) {
       // The same silent chunk is shared between every gap.
       chunks.push(pause);
       cursor += pause.length;
     }
-    onProgress?.({ done: i + 1, total: script.segments.length, segmentId: segment.id });
+    onProgress?.({ done: i + 1, total: reading.segments.length, segmentId: segment.id });
   }
 
-  return { sampleRate: rate, chunks, sampleCount: cursor, durationSeconds: cursor / rate, chapters, timings };
+  return { sampleRate: rate, chunks, sampleCount: cursor, durationSeconds: cursor / rate, timings };
 }

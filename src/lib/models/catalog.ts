@@ -29,7 +29,7 @@ export const MODEL_CATALOG: ModelEntry[] = [
     id: 'document-model',
     task: 'document',
     name: 'Document model',
-    description: 'Finds footnotes, page headers and the order a person would read a page in. Needed for PDFs and slides.',
+    description: 'Reads the layout of a page.',
     available: false,
   },
   {

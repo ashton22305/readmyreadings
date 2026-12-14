@@ -1,8 +1,7 @@
 import { exportReading } from '../lib/export/formats';
 import { wavBlob } from '../lib/export/wav';
 import { extractDocument } from '../lib/extract';
-import { planReading, relevantOptions } from '../lib/reading/plan';
-import type { FootnoteMode, ReadingOptions, ReadingScript, SourceDocument } from '../lib/reading/types';
+import type { Reading } from '../lib/reading/types';
 import type { SpeechEngine } from '../lib/tts/engine';
 import { estimateAudioSeconds, generateAudio, type GeneratedAudio } from '../lib/tts/generate';
 import { BadOutputError, KokoroEngine } from '../lib/tts/kokoro';
@@ -23,15 +22,6 @@ export function formatLength(seconds: number): string {
   return `About ${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
-/** "1:05", for a position in the audio. */
-export function formatClock(seconds: number): string {
-  const total = Math.floor(seconds);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = String(total % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
-}
-
 export function startApp(): void {
   const ui = {
     error: $<HTMLDivElement>('error'),
@@ -44,13 +34,7 @@ export function startApp(): void {
     removeButton: $<HTMLButtonElement>('remove-button'),
     nothingToRead: $('nothing-to-read'),
     previewSegments: $<HTMLOListElement>('preview-segments'),
-    skipped: $<HTMLDetailsElement>('skipped'),
-    skippedSummary: $('skipped-summary'),
-    skippedList: $<HTMLUListElement>('skipped-list'),
     listenForm: $<HTMLFormElement>('listen-form'),
-    readingOptions: $('reading-options'),
-    footnotesSelect: $<HTMLSelectElement>('footnotes-select'),
-    alsoRead: $('also-read'),
     voiceSelect: $<HTMLSelectElement>('voice-select'),
     speedInput: $<HTMLInputElement>('speed-input'),
     speedOutput: $<HTMLOutputElement>('speed-output'),
@@ -62,7 +46,6 @@ export function startApp(): void {
     progressText: $('progress-text'),
     output: $('output'),
     audioPlayer: $<HTMLAudioElement>('audio-player'),
-    chaptersList: $<HTMLOListElement>('chapters-list'),
     formatSelect: $<HTMLSelectElement>('format-select'),
     downloadButton: $<HTMLButtonElement>('download-button'),
     speechModelButton: document.querySelector<HTMLButtonElement>('[data-model-id="speech-model"]'),
@@ -72,14 +55,13 @@ export function startApp(): void {
 
   /** The speech model, once it's ready to speak. */
   let engine: SpeechEngine | undefined;
-  let doc: SourceDocument | undefined;
-  let script: ReadingScript | undefined;
+  let reading: Reading | undefined;
   let audio: GeneratedAudio | undefined;
   let audioUrl: string | undefined;
   let running: AbortController | undefined;
 
   const updateGenerateButton = () => {
-    ui.generateButton.disabled = !engine || !script?.segments.length;
+    ui.generateButton.disabled = !engine || !reading?.segments.length;
   };
 
   /** Use a speech model, or none: without one, there are no voices to pick and audio can't be made. */
@@ -97,30 +79,11 @@ export function startApp(): void {
     ui.error.hidden = !message;
   };
 
-  const isChecked = (name: keyof ReadingOptions) =>
-    ui.alsoRead.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.checked ?? false;
-  const readOptions = (): ReadingOptions => ({
-    footnotes: ui.footnotesSelect.value as FootnoteMode,
-    readHeadings: isChecked('readHeadings'),
-    readCaptions: isChecked('readCaptions'),
-    readSpeakerNotes: isChecked('readSpeakerNotes'),
-  });
-
-  /** Show only the options for kinds of text the open reading contains. */
-  const showRelevantOptions = () => {
-    const relevant = doc ? relevantOptions(doc) : new Set<string>();
-    for (const el of ui.readingOptions.querySelectorAll<HTMLElement>('[data-option]')) {
-      el.hidden = !relevant.has(el.dataset.option as keyof ReadingOptions);
-    }
-    ui.alsoRead.hidden = !ui.alsoRead.querySelector('[data-option]:not([hidden])');
-    ui.readingOptions.hidden = relevant.size === 0;
-  };
-
   const speed = () => Number(ui.speedInput.value);
 
   /** Show how long the audio will be at the chosen speed. */
   const showAudioLength = () => {
-    const seconds = script ? estimateAudioSeconds(script, speed()) : 0;
+    const seconds = reading ? estimateAudioSeconds(reading, speed()) : 0;
     ui.audioLength.hidden = !seconds;
     ui.audioLength.textContent = seconds ? `${formatLength(seconds)} of audio` : '';
   };
@@ -142,50 +105,32 @@ export function startApp(): void {
     clearProgressMarks();
   };
 
-  const renderPreview = () => {
+  /** Show an open file in the File card, or the file picker if there's none. */
+  const setReading = (next: Reading | undefined) => {
     clearAudio();
-    script = doc ? planReading(doc, readOptions()) : undefined;
-    const hasText = !!script && script.segments.length > 0;
+    reading = next;
+    const hasText = !!reading && reading.segments.length > 0;
     updateGenerateButton();
     showAudioLength();
-    ui.filePicker.hidden = !!script;
-    ui.openFile.hidden = !script;
-    if (!script) {
+    ui.filePicker.hidden = !!reading;
+    ui.openFile.hidden = !reading;
+    if (!reading) {
       ui.previewSegments.replaceChildren();
       return;
     }
 
-    ui.fileName.textContent = script.fileName;
+    ui.fileName.textContent = reading.fileName;
     ui.nothingToRead.hidden = hasText;
 
     ui.previewSegments.replaceChildren(
-      ...script.segments.map((segment) => {
+      ...reading.segments.map((segment) => {
         const li = document.createElement('li');
         li.textContent = segment.text;
         li.dataset.segmentId = segment.id;
-        li.dataset.kind = segment.kind;
         return li;
       }),
     );
     ui.previewSegments.hidden = !hasText;
-
-    ui.skipped.hidden = script.skipped.length === 0;
-    ui.skippedSummary.textContent = `${script.skipped.length} left out`;
-    ui.skippedList.replaceChildren(
-      ...script.skipped.map((s) => {
-        const li = document.createElement('li');
-        li.textContent = s.text;
-        li.title = s.reason;
-        return li;
-      }),
-    );
-  };
-
-  const setDocument = (next: SourceDocument | undefined) => {
-    doc = next;
-    ui.skipped.open = false;
-    showRelevantOptions();
-    renderPreview();
     ui.previewSegments.scrollTop = 0;
   };
 
@@ -194,7 +139,7 @@ export function startApp(): void {
     if (!file) return;
     showError();
     try {
-      setDocument(await extractDocument(file));
+      setReading(await extractDocument(file));
     } catch (err) {
       showError(err instanceof Error ? err.message : String(err));
     }
@@ -207,12 +152,12 @@ export function startApp(): void {
     const hadFocus = document.activeElement === ui.fileInput;
     await loadFile(file);
     // The picker is gone once a file is open; keep the keyboard in the same place.
-    if (hadFocus && doc) ui.replaceButton.focus();
+    if (hadFocus && reading) ui.replaceButton.focus();
   });
   ui.replaceButton.addEventListener('click', () => ui.fileInput.click());
   ui.removeButton.addEventListener('click', () => {
     showError();
-    setDocument(undefined);
+    setReading(undefined);
     ui.fileInput.focus();
   });
 
@@ -244,7 +189,6 @@ export function startApp(): void {
     void loadFile(e.dataTransfer?.files[0]);
   });
 
-  ui.readingOptions.addEventListener('change', renderPreview);
 
   const showSpeed = () => {
     ui.speedOutput.textContent = `${speed().toFixed(1)}×`;
@@ -258,8 +202,8 @@ export function startApp(): void {
 
   ui.listenForm.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!script || !engine) return;
-    const current = script;
+    if (!reading || !engine) return;
+    const current = reading;
     clearAudio();
     showError();
     const controller = new AbortController();
@@ -413,34 +357,15 @@ export function startApp(): void {
     audioUrl = URL.createObjectURL(wavBlob(result.chunks, result.sampleRate));
     ui.audioPlayer.src = audioUrl;
     ui.output.hidden = false;
-    ui.chaptersList.hidden = result.chapters.length < 2;
-    ui.chaptersList.replaceChildren(
-      ...result.chapters.map((chapter) => {
-        const li = document.createElement('li');
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = `${chapter.title} `;
-        const time = document.createElement('span');
-        time.className = 'text-forest-600';
-        time.textContent = formatClock(chapter.startSeconds);
-        button.append(time);
-        button.addEventListener('click', () => {
-          ui.audioPlayer.currentTime = chapter.startSeconds;
-          void ui.audioPlayer.play();
-        });
-        li.append(button);
-        return li;
-      }),
-    );
   };
 
   ui.downloadButton.addEventListener('click', async () => {
-    if (!script || !audio) return;
+    if (!reading || !audio) return;
     showError();
     const label = ui.downloadButton.textContent;
     ui.downloadButton.disabled = true;
     try {
-      const file = await exportReading(ui.formatSelect.value, script, audio, (fraction) => {
+      const file = await exportReading(ui.formatSelect.value, reading, audio, (fraction) => {
         ui.downloadButton.textContent = `Encoding ${Math.round(fraction * 100)}%`;
       });
       const url = URL.createObjectURL(file.data);
