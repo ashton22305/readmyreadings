@@ -1,5 +1,5 @@
 import type { ReadingScript, SegmentKind } from '../reading/types';
-import type { SpeechEngine, SpeechOptions } from './engine';
+import { estimateSeconds, type SpeechEngine, type SpeechOptions } from './engine';
 
 export interface Chapter {
   title: string;
@@ -42,6 +42,15 @@ export interface GenerateOptions extends SpeechOptions {
   signal?: AbortSignal;
 }
 
+/** The silence between segments. */
+const PAUSE_SECONDS = 0.6;
+
+/** About how long a script's audio will be. The pauses stay the same length at any speed. */
+export function estimateAudioSeconds(script: ReadingScript, speed = 1): number {
+  const speech = script.segments.reduce((sum, s) => sum + estimateSeconds(s.text, speed), 0);
+  return speech + Math.max(0, script.segments.length - 1) * PAUSE_SECONDS;
+}
+
 /** Float samples (-1..1) to 16-bit PCM, clamping anything out of range. */
 export function toInt16(samples: Float32Array): Int16Array {
   const out = new Int16Array(samples.length);
@@ -58,7 +67,7 @@ export async function generateAudio(
   engine: SpeechEngine,
   options: GenerateOptions,
 ): Promise<GeneratedAudio> {
-  const { pauseSeconds = 0.6, onProgress, signal } = options;
+  const { pauseSeconds = PAUSE_SECONDS, onProgress, signal } = options;
   const rate = engine.sampleRate;
   const pause = new Int16Array(Math.round(pauseSeconds * rate));
   const chunks: Int16Array[] = [];

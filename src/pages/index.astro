@@ -70,54 +70,47 @@ const alsoRead = [
     <section aria-labelledby="file-heading" class="band">
       <div class="wrap space-y-4">
         <h2 id="file-heading">File</h2>
-        <input id="file-input" type="file" accept={acceptAttribute()} class="peer sr-only" />
-        <label
-          id="drop-zone"
-          for="file-input"
-          class="flex cursor-pointer flex-col items-center gap-1 rounded-xl border-[1.5px] border-dashed border-sage-400 px-6 py-14 text-center transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-plum-700 hover:border-forest-600 data-[compact]:py-6 data-[over]:border-plum-700 data-[over]:bg-sage-50"
-        >
-          <span class="font-display text-2xl">Drop a reading here</span>
-          <span class="text-forest-600">or <span class="text-plum-700 underline">choose a file</span></span>
-        </label>
-        <div id="error" role="alert" class="note border-danger text-danger" hidden></div>
-      </div>
-    </section>
-
-    <section id="reading" aria-labelledby="reading-heading" class="band">
-      <div class="wrap space-y-5">
-        <div>
-          <h2 id="reading-heading" class="break-words">Reading</h2>
-          <p id="reading-length" class="text-forest-600"></p>
+        <div id="file-picker">
+          <input id="file-input" type="file" accept={acceptAttribute()} aria-labelledby="drop-zone" class="peer sr-only" />
+          <label
+            id="drop-zone"
+            for="file-input"
+            class="flex cursor-pointer flex-col items-center gap-1 rounded-xl border-[1.5px] border-dashed border-sage-400 px-6 py-14 text-center transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-plum-700 hover:border-forest-600 data-[over]:border-plum-700 data-[over]:bg-sage-50"
+          >
+            <span class="font-display text-2xl">Drop a reading here</span>
+            <span class="text-forest-600">or <span class="text-plum-700 underline">choose a file</span></span>
+          </label>
         </div>
 
-        <form id="reading-options" class="flex flex-wrap items-start gap-x-8 gap-y-3">
-          <label class="space-y-1">
-            <span class="block text-sm text-forest-600">Footnotes</span>
-            <select name="footnotes">
-              {footnoteChoices.map((c) => <option value={c.value} selected={c.value === DEFAULT_READING_OPTIONS.footnotes}>{c.label}</option>)}
-            </select>
-          </label>
-          <div role="group" aria-labelledby="read-label" class="space-y-1">
-            <span id="read-label" class="block text-sm text-forest-600">Read</span>
-            <div class="flex min-h-[2.125rem] flex-wrap items-center gap-x-5 gap-y-1">
-              {
-                alsoRead.map((o) => (
-                  <label class="flex items-center gap-2">
-                    <input type="checkbox" name={o.name} checked={o.checked} />
-                    <span>{o.label}</span>
-                  </label>
-                ))
-              }
+        {/* Takes the picker's place once a file is open. */}
+        <div id="open-file" class="rounded-xl bg-sage-50 outline-plum-700 data-[over]:outline-2" hidden>
+          <div class="flex items-center justify-between gap-4 border-b px-7 py-4">
+            <div class="min-w-0">
+              <h3 id="file-name" class="break-words"></h3>
+              <p id="nothing-to-read" class="text-sm text-forest-600" hidden>Nothing here to read aloud.</p>
+            </div>
+            <div class="flex shrink-0 gap-2">
+              <button id="replace-button" class="btn-icon" type="button" aria-label="Choose another file" title="Choose another file">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 18V6a1 1 0 0 1 1-1h5l2 3h7a1 1 0 0 1 1 1v2" />
+                  <path d="M3 18.5 6 11h15.5l-3 8H3.5a.5.5 0 0 1-.5-.5Z" />
+                </svg>
+              </button>
+              <button id="remove-button" class="btn-icon" type="button" aria-label="Remove file" title="Remove file">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />
+                </svg>
+              </button>
             </div>
           </div>
-        </form>
+          <ol id="preview-segments" class="preview max-h-[60vh] space-y-3 overflow-y-auto px-7 py-6" aria-labelledby="file-name"></ol>
+          <details id="skipped" class="border-t px-7 py-3 text-sm text-forest-600" hidden>
+            <summary id="skipped-summary" class="cursor-pointer"></summary>
+            <ul id="skipped-list" class="mt-2 list-disc space-y-1 pl-6 line-through decoration-sage-400"></ul>
+          </details>
+        </div>
 
-        <ol id="preview-segments" class="preview max-h-[60vh] space-y-3 overflow-y-auto rounded-xl bg-sage-50 px-7 py-6" hidden></ol>
-
-        <details id="skipped" class="text-sm text-forest-600" hidden>
-          <summary id="skipped-summary" class="cursor-pointer"></summary>
-          <ul id="skipped-list" class="mt-2 list-disc space-y-1 pl-6 line-through decoration-sage-400"></ul>
-        </details>
+        <div id="error" role="alert" class="note border-danger text-danger" hidden></div>
       </div>
     </section>
 
@@ -125,18 +118,44 @@ const alsoRead = [
       <div class="wrap space-y-5">
         <h2 id="listen-heading">Listen</h2>
 
-        <form id="voice-form" class="flex flex-wrap items-start gap-x-8 gap-y-4">
-          <label class="space-y-1">
-            <span class="block text-sm text-forest-600">Voice</span>
-            <select id="voice-select" name="voice"></select>
-          </label>
-          <label class="min-w-48 flex-1 space-y-1">
-            <span class="block text-sm text-forest-600">Speed <output id="speed-output" for="speed-input">1.0×</output></span>
-            <input id="speed-input" name="speed" type="range" min="0.5" max="2" step="0.1" value="1" class="w-full" />
-          </label>
-          <div class="flex gap-2 self-end">
+        <form id="listen-form" class="space-y-4">
+          <div class="flex flex-wrap items-start gap-x-8 gap-y-4">
+            <label class="space-y-1">
+              <span class="block text-sm text-forest-600">Voice</span>
+              {/* Disabled until a speech model is ready. */}
+              <select id="voice-select" name="voice" disabled><option>No voice downloaded</option></select>
+            </label>
+            <label class="min-w-48 flex-1 space-y-1">
+              <span class="block text-sm text-forest-600">Speed <output id="speed-output" for="speed-input">1.0×</output></span>
+              <input id="speed-input" name="speed" type="range" min="0.5" max="2" step="0.1" value="1" class="w-full" />
+            </label>
+          </div>
+          {/* Each option shows only when the open file has that kind of text. */}
+          <div id="reading-options" class="flex flex-wrap items-start gap-x-8 gap-y-4" hidden>
+            <label class="space-y-1" data-option="footnotes" hidden>
+              <span class="block text-sm text-forest-600">Footnotes</span>
+              <select id="footnotes-select" name="footnotes">
+                {footnoteChoices.map((c) => <option value={c.value} selected={c.value === DEFAULT_READING_OPTIONS.footnotes}>{c.label}</option>)}
+              </select>
+            </label>
+            <div id="also-read" role="group" aria-labelledby="read-label" class="space-y-1" hidden>
+              <span id="read-label" class="block text-sm text-forest-600">Read</span>
+              <div class="flex min-h-[2.125rem] flex-wrap items-center gap-x-5 gap-y-1">
+                {
+                  alsoRead.map((o) => (
+                    <label class="flex items-center gap-2" data-option={o.name} hidden>
+                      <input type="checkbox" name={o.name} checked={o.checked} />
+                      <span>{o.label}</span>
+                    </label>
+                  ))
+                }
+              </div>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
             <button id="generate-button" class="btn-primary" type="submit" disabled>Create audio</button>
             <button id="cancel-button" type="button" hidden>Cancel</button>
+            <p id="audio-length" class="text-forest-600" hidden></p>
           </div>
         </form>
 

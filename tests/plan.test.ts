@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinContinuation, planReading, scriptToText } from '../src/lib/reading/plan';
+import { joinContinuation, planReading, relevantOptions, scriptToText } from '../src/lib/reading/plan';
 import { DEFAULT_READING_OPTIONS, type ReadingOptions, type SourceDocument } from '../src/lib/reading/types';
 
 const doc: SourceDocument = {
@@ -84,6 +84,26 @@ describe('planReading', () => {
       opts(),
     );
     expect(script.segments).toHaveLength(2);
+  });
+});
+
+describe('relevantOptions', () => {
+  it('lists only the options for kinds of text in the document', () => {
+    expect([...relevantOptions(doc)].sort()).toEqual(['footnotes', 'readCaptions', 'readHeadings']);
+    const slides: SourceDocument = { fileName: 'x', blocks: [{ id: 'n', kind: 'speaker-notes', text: 'Say hello.' }] };
+    expect([...relevantOptions(slides)]).toEqual(['readSpeakerNotes']);
+  });
+
+  it('lists none for plain paragraphs, page numbers or empty blocks', () => {
+    const plain: SourceDocument = {
+      fileName: 'x',
+      blocks: [
+        { id: 'p', kind: 'paragraph', text: 'Body.' },
+        { id: 'n', kind: 'page-number', text: '1' },
+        { id: 'h', kind: 'heading', text: ' ' },
+      ],
+    };
+    expect(relevantOptions(plain).size).toBe(0);
   });
 });
 

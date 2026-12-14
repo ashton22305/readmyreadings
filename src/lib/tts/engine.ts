@@ -1,6 +1,6 @@
 /**
  * A speech engine turns one piece of text into audio samples.
- * Real engines will run a local model; `PlaceholderEngine` stands in until then.
+ * `KokoroEngine` runs a local model; `PlaceholderEngine` makes silence, for tests.
  */
 export interface Voice {
   id: string;
@@ -32,7 +32,7 @@ export function estimateSeconds(text: string, speed = 1): number {
 
 /**
  * Produces silence as long as the text would take to read, so the whole
- * pipeline (progress, preview player, export) can be exercised without a model.
+ * pipeline (progress, timings, export) can be tested without a model.
  */
 export class PlaceholderEngine implements SpeechEngine {
   id = 'placeholder';

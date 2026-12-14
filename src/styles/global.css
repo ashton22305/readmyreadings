@@ -3,7 +3,7 @@
 /*
  * "Study garden, bands": sage page, forest-green ink, plum for actions.
  * No boxed cards: each step is a full-width band, alternating two sages.
- * The one card on the page is the reading preview (step 3), because it is
+ * The one card on the page is the open file, because it is
  * the reader's document rather than the app's controls.
  */
 @theme {
@@ -98,6 +98,25 @@
     border-color: var(--color-plum-700);
     color: #fff;
     font-weight: 600;
+  }
+
+  /* A square button with only an icon. Give it an aria-label, and a title for the tooltip. */
+  .btn-icon {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+  }
+  .btn-icon:hover { border-color: var(--color-forest-900); }
+  .btn-icon svg {
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
 
   /* A full-width step. Every other one is a shade darker, so steps separate without borders. */
