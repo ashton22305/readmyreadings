@@ -1,11 +1,27 @@
-import type { SourceBlock, SourceDocument } from '../reading/types';
-import { linkFootnotes, splitFootnotes } from './footnotes';
+import type { BlockKind, SourceBlock, SourceDocument } from '../reading/types';
 
-export const PAGE_NUMBER = /^(page\s+)?\d+(\s+of\s+\d+)?$/i;
+const FOOTNOTE_LINE = /^\[\^?(\w+)\]:?\s+(.+)$/s; // "[1] text", "[^1]: text"
+const FOOTNOTE_REF = /\[\^?(\w+)\](?!:)/g;
+const PAGE_NUMBER = /^(page\s+)?\d+(\s+of\s+\d+)?$/i;
 const BULLET = /^[-*+•]\s+/;
 const LIST_ITEM = /^([-*+•]|\d{1,3}[.)])\s+/;
 
 const joinLines = (text: string) => text.replace(/\s*\n\s*/g, ' ').trim();
+
+/** Label a paragraph that is really a footnote or a page number, and take footnote markers out of the text. */
+export function labelText(kind: BlockKind, text: string): Omit<SourceBlock, 'id'> {
+  if (kind === 'paragraph') {
+    const footnote = FOOTNOTE_LINE.exec(text);
+    if (footnote) return { kind: 'footnote', text: footnote[2]!, footnoteId: footnote[1]! };
+    if (PAGE_NUMBER.test(text)) return { kind: 'page-number', text };
+  }
+  const refs = [...text.matchAll(FOOTNOTE_REF)].map((m) => m[1]!);
+  return {
+    kind,
+    text: text.replace(FOOTNOTE_REF, '').replace(/\s{2,}/g, ' ').trim(),
+    ...(refs.length ? { footnoteRefs: refs } : {}),
+  };
+}
 
 /** The items of a list, each with its wrapped lines; or undefined if the chunk isn't a list. */
 function splitList(chunk: string): string[] | undefined {
@@ -26,7 +42,7 @@ function splitList(chunk: string): string[] | undefined {
  */
 export function extractPlainText(fileName: string, content: string): SourceDocument {
   const chunks = content
-    .replace(/^﻿/, '')
+    .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
     .split(/\n\s*\n/)
     .map((c) => c.trim())
@@ -38,21 +54,16 @@ export function extractPlainText(fileName: string, content: string): SourceDocum
 
   for (const chunk of chunks) {
     const heading = /^#{1,6}\s+(.+)$/.exec(joinLines(chunk));
-    const footnotes = splitFootnotes(chunk);
     const items = splitList(chunk);
     if (heading) {
       title ??= heading[1];
       push({ kind: 'heading', text: heading[1]! });
-    } else if (footnotes) {
-      for (const note of footnotes) push({ kind: 'footnote', ...note });
-    } else if (PAGE_NUMBER.test(chunk)) {
-      push({ kind: 'page-number', text: chunk });
     } else if (items) {
-      for (const text of items) push({ kind: 'list-item', text });
+      for (const text of items) push(labelText('list-item', text));
     } else {
-      push({ kind: 'paragraph', text: joinLines(chunk) });
+      push(labelText('paragraph', joinLines(chunk)));
     }
   }
 
-  return { fileName, title, blocks: linkFootnotes(blocks) };
+  return { fileName, title, blocks };
 }

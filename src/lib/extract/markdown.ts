@@ -5,8 +5,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { frontmatter } from 'micromark-extension-frontmatter';
 import { gfm } from 'micromark-extension-gfm';
 import type { BlockKind, SourceBlock, SourceDocument } from '../reading/types';
-import { linkFootnotes, splitFootnotes } from './footnotes';
-import { PAGE_NUMBER } from './text';
+import { labelText } from './text';
 
 const stripTags = (html: string) =>
   html
@@ -16,11 +15,7 @@ const stripTags = (html: string) =>
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 
-// Brackets in code are never footnote markers ("a[1]"), so they are swapped for private characters until the end.
-const hideBrackets = (code: string) => code.replaceAll('[', '').replaceAll(']', '');
-const showBrackets = (text: string) => text.replaceAll('', '[').replaceAll('', ']');
-
-/** The words in inline content, without formatting or link addresses. Footnote markers stay, for `linkFootnotes`. */
+/** The words in inline content, without formatting or link addresses. Footnote markers stay, for `labelText`. */
 function inlineText(nodes: readonly PhrasingContent[]): string {
   return nodes
     .map((node) => {
@@ -28,7 +23,7 @@ function inlineText(nodes: readonly PhrasingContent[]): string {
         case 'text':
           return node.value;
         case 'inlineCode':
-          return hideBrackets(node.value);
+          return node.value;
         case 'break':
           return '\n';
         case 'html':
@@ -61,7 +56,7 @@ function imageCaptions(paragraph: Paragraph): string[] | undefined {
 /** All the text inside a block, as one line. */
 function blockText(node: Nodes): string {
   if (node.type === 'paragraph' || node.type === 'heading' || node.type === 'tableCell') return oneLine(inlineText(node.children));
-  if (node.type === 'code') return oneLine(hideBrackets(node.value));
+  if (node.type === 'code') return oneLine(node.value);
   return 'children' in node ? node.children.map(blockText).filter(Boolean).join(' ') : '';
 }
 
@@ -74,8 +69,8 @@ export function extractMarkdown(fileName: string, content: string): SourceDocume
 
   let title: string | undefined;
   const blocks: SourceBlock[] = [];
-  const push = (kind: BlockKind, text: string, footnoteId?: string) => {
-    if (text) blocks.push({ id: `b${blocks.length + 1}`, kind, text, ...(footnoteId ? { footnoteId } : {}) });
+  const push = (block: Omit<SourceBlock, 'id'>) => {
+    if (block.text) blocks.push({ id: `b${blocks.length + 1}`, ...block });
   };
 
   const visit = (node: RootContent, kind: BlockKind) => {
@@ -88,16 +83,13 @@ export function extractMarkdown(fileName: string, content: string): SourceDocume
       case 'heading': {
         const text = oneLine(inlineText(node.children));
         title ??= text || undefined;
-        push('heading', text);
+        push({ kind: 'heading', text });
         break;
       }
       case 'paragraph': {
         const captions = imageCaptions(node);
-        const raw = inlineText(node.children).trim();
-        const footnotes = captions ? undefined : splitFootnotes(raw);
-        if (captions) for (const caption of captions) push('caption', caption);
-        else if (footnotes) for (const note of footnotes) push('footnote', oneLine(note.text), note.footnoteId);
-        else push(PAGE_NUMBER.test(raw) ? 'page-number' : kind, oneLine(raw));
+        if (captions) for (const text of captions) push({ kind: 'caption', text });
+        else push(labelText(kind, blockText(node)));
         break;
       }
       case 'blockquote':
@@ -113,27 +105,21 @@ export function extractMarkdown(fileName: string, content: string): SourceDocume
         });
         break;
       case 'table':
-        for (const row of node.children) push('unknown', row.children.map(blockText).filter(Boolean).join(', '));
+        for (const row of node.children) push(labelText('unknown', row.children.map(blockText).filter(Boolean).join(', ')));
         break;
       case 'code':
-        push('unknown', blockText(node));
+        push({ kind: 'unknown', text: blockText(node) });
         break;
       case 'html':
-        push(kind, oneLine(stripTags(node.value)));
+        push({ kind, text: oneLine(stripTags(node.value)) });
         break;
       case 'footnoteDefinition':
-        push('footnote', blockText(node), node.identifier);
+        push({ kind: 'footnote', text: blockText(node), footnoteId: node.identifier });
         break;
       // Front matter in TOML, link addresses and dividers have nothing to read.
     }
   };
   for (const node of tree.children) visit(node, 'paragraph');
 
-  return {
-    fileName,
-    title,
-    blocks: linkFootnotes(blocks)
-      .map((b) => ({ ...b, text: showBrackets(b.text) }))
-      .filter((b) => b.text),
-  };
+  return { fileName, title, blocks };
 }

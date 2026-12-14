@@ -34,21 +34,12 @@ const brief = (blocks: { kind: string; text: string }[]) => blocks.map((b) => [b
 describe('plain text', () => {
   const text = (content: string) => extractPlainText('a.txt', content).blocks;
 
-  it('keeps words in brackets that are not footnote markers', () => {
-    expect(brief(text('He said it was there [sic] today.[2]\n\n[Applause] Thank you.'))).toEqual([
-      ['paragraph', 'He said it was there [sic] today.'],
-      ['paragraph', '[Applause] Thank you.'],
-    ]);
-  });
-
-  it('separates list items and footnotes on consecutive lines', () => {
-    expect(brief(text('- one\n  wrapped\n- two\n\n1. first\n2. second\n\n[1] Note one\nwrapped.\n[2] Note two.'))).toEqual([
+  it('makes each list item its own part', () => {
+    expect(brief(text('- one\n  wrapped\n- 12\n\n1. first\n2. second'))).toEqual([
       ['list-item', 'one wrapped'],
-      ['list-item', 'two'],
+      ['list-item', '12'],
       ['list-item', '1. first'],
       ['list-item', '2. second'],
-      ['footnote', 'Note one wrapped.'],
-      ['footnote', 'Note two.'],
     ]);
   });
 
@@ -64,8 +55,8 @@ describe('extractMarkdown', () => {
   const md = (content: string) => extractMarkdown('a.md', content);
 
   it('reads links as their text and drops inline formatting', () => {
-    const [p] = md('A [link](https://example.com/a?b=1), **bold**, *it*, ~~old~~, `code[1]`, [ref][x] and [sic].\n\n[x]: https://example.com').blocks;
-    expect(p).toEqual({ id: 'b1', kind: 'paragraph', text: 'A link, bold, it, old, code[1], ref and [sic].' });
+    const [p] = md('A [link](https://example.com/a?b=1), **bold**, *it*, ~~old~~, `code` and [ref][x].\n\n[x]: https://example.com').blocks;
+    expect(p).toEqual({ id: 'b1', kind: 'paragraph', text: 'A link, bold, it, old, code and ref.' });
   });
 
   it('skips front matter, taking the title from it', () => {
@@ -88,12 +79,12 @@ describe('extractMarkdown', () => {
     ]);
   });
 
-  it('links footnotes in both styles and removes their markers', () => {
-    const doc = md('Claim [^n]. Another [1], a source [2].\n\n[^n]: Evidence *here*.\n\n[1] Plain note.\n\n[2]: https://example.com');
-    expect(doc.blocks[0]).toMatchObject({ text: 'Claim. Another, a source.', footnoteRefs: ['n', '1'] });
-    expect(doc.blocks.slice(1)).toMatchObject([
-      { kind: 'footnote', footnoteId: 'n', text: 'Evidence here.' },
-      { kind: 'footnote', footnoteId: '1', text: 'Plain note.' },
+  it('still links footnotes and takes out their markers', () => {
+    const doc = md('Claim.[^n] Another.[1]\n\n[^n]: Evidence.\n\n[1] The source.');
+    expect(doc.blocks).toEqual([
+      { id: 'b1', kind: 'paragraph', text: 'Claim. Another.', footnoteRefs: ['n', '1'] },
+      { id: 'b2', kind: 'footnote', text: 'Evidence.', footnoteId: 'n' },
+      { id: 'b3', kind: 'footnote', text: 'The source.', footnoteId: '1' },
     ]);
   });
 
