@@ -9,3 +9,8 @@ export interface Reading {
   fileName: string;
   segments: ReadingSegment[];
 }
+
+/** A reading made of these paragraphs, leaving out empty ones. */
+export function toReading(fileName: string, paragraphs: string[]): Reading {
+  return { fileName, segments: paragraphs.filter(Boolean).map((text, i) => ({ id: `s${i + 1}`, text })) };
+}

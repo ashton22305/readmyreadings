@@ -9,17 +9,18 @@ export class UnsupportedFormatError extends Error {
   }
 }
 
-/** Anything with a name, a type and readable text; a browser `File` qualifies. */
+/** Anything with a name, a type and readable contents; a browser `File` qualifies. */
 export interface InputFile {
   name: string;
   type: string;
   text(): Promise<string>;
+  arrayBuffer(): Promise<ArrayBuffer>;
 }
 
-/** "Try a .txt or .md file." */
+/** "Try a .txt, .md, or .docx file." */
 function suggestion(): string {
   const ready = INPUT_FORMATS.filter((f) => f.status === 'ready').map((f) => f.extensions[0]);
-  return `Try a ${ready.join(' or ')} file.`;
+  return `Try a ${new Intl.ListFormat('en', { type: 'disjunction' }).format(ready)} file.`;
 }
 
 export async function extractDocument(file: InputFile): Promise<Reading> {
@@ -34,6 +35,10 @@ export async function extractDocument(file: InputFile): Promise<Reading> {
     case 'text':
     case 'markdown':
       return extractPlainText(file.name, await file.text());
+    case 'docx': {
+      const { extractDocx } = await import('./docx');
+      return extractDocx(file.name, new Uint8Array(await file.arrayBuffer()));
+    }
     default:
       throw new UnsupportedFormatError(`${format.label} files aren't supported yet. ${suggestion()}`);
   }
