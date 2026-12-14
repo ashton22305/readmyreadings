@@ -1,13 +1,8 @@
 import type { SourceBlock, SourceDocument } from '../reading/types';
 
-const FOOTNOTE_LINE = /^\[\^?(\w+)\]:?\s+(.+)$/s; // "[1] text", "[^1]: text"
-const FOOTNOTE_REF = /\[\^?(\w+)\](?!:)/g;
-const PAGE_NUMBER = /^(page\s+)?\d+(\s+of\s+\d+)?$/i;
-
 /**
- * Plain text and Markdown: blank lines separate blocks. Recognises Markdown
- * headings, bracketed footnotes ("[1] ..." or "[^1]: ...") with their in-text
- * markers, and lines that are only a page number.
+ * Plain text and Markdown: blank lines separate blocks, and "# " marks a
+ * heading. The words themselves are left as written.
  */
 export function extractPlainText(fileName: string, content: string): SourceDocument {
   const chunks = content
@@ -26,20 +21,7 @@ export function extractPlainText(fileName: string, content: string): SourceDocum
       title ??= heading[1];
       return { id, kind: 'heading', text: heading[1] };
     }
-
-    const footnote = FOOTNOTE_LINE.exec(oneLine);
-    if (footnote) {
-      return { id, kind: 'footnote', text: footnote[2], footnoteId: footnote[1] };
-    }
-
-    if (PAGE_NUMBER.test(oneLine)) {
-      return { id, kind: 'page-number', text: oneLine };
-    }
-
-    const refs = [...oneLine.matchAll(FOOTNOTE_REF)].map((m) => m[1]);
-    const text = oneLine.replace(FOOTNOTE_REF, '').replace(/\s{2,}/g, ' ').trim();
-    const kind = /^([-*+]|\d+[.)])\s+/.test(oneLine) ? 'list-item' : 'paragraph';
-    return { id, kind, text, ...(refs.length ? { footnoteRefs: refs } : {}) };
+    return { id, kind: /^([-*+]|\d+[.)])\s+/.test(oneLine) ? 'list-item' : 'paragraph', text: oneLine };
   });
 
   return { fileName, title, blocks };

@@ -7,17 +7,6 @@ import { DEFAULT_READING_OPTIONS } from '../lib/reading/types';
 import '@fontsource/young-serif/latin-400.css';
 import '@fontsource-variable/figtree/wght.css';
 
-const footnoteChoices = [
-  { value: 'inline', label: 'After the paragraph' },
-  { value: 'end-of-section', label: 'End of section' },
-  { value: 'skip', label: 'Skip' },
-];
-
-const alsoRead = [
-  { name: 'readHeadings', label: 'Headings', checked: DEFAULT_READING_OPTIONS.readHeadings },
-  { name: 'readCaptions', label: 'Captions', checked: DEFAULT_READING_OPTIONS.readCaptions },
-  { name: 'readSpeakerNotes', label: 'Speaker notes', checked: DEFAULT_READING_OPTIONS.readSpeakerNotes },
-];
 ---
 
 <Layout
@@ -130,28 +119,11 @@ const alsoRead = [
               <input id="speed-input" name="speed" type="range" min="0.5" max="2" step="0.1" value="1" class="w-full" />
             </label>
           </div>
-          {/* Each option shows only when the open file has that kind of text. */}
-          <div id="reading-options" class="flex flex-wrap items-start gap-x-8 gap-y-4" hidden>
-            <label class="space-y-1" data-option="footnotes" hidden>
-              <span class="block text-sm text-forest-600">Footnotes</span>
-              <select id="footnotes-select" name="footnotes">
-                {footnoteChoices.map((c) => <option value={c.value} selected={c.value === DEFAULT_READING_OPTIONS.footnotes}>{c.label}</option>)}
-              </select>
-            </label>
-            <div id="also-read" role="group" aria-labelledby="read-label" class="space-y-1" hidden>
-              <span id="read-label" class="block text-sm text-forest-600">Read</span>
-              <div class="flex min-h-[2.125rem] flex-wrap items-center gap-x-5 gap-y-1">
-                {
-                  alsoRead.map((o) => (
-                    <label class="flex items-center gap-2" data-option={o.name} hidden>
-                      <input type="checkbox" name={o.name} checked={o.checked} />
-                      <span>{o.label}</span>
-                    </label>
-                  ))
-                }
-              </div>
-            </div>
-          </div>
+          {/* Shows only when the open file has headings. */}
+          <label id="headings-option" class="flex items-center gap-2" hidden>
+            <input id="read-headings" type="checkbox" checked={DEFAULT_READING_OPTIONS.readHeadings} />
+            <span>Read headings</span>
+          </label>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
             <button id="generate-button" class="btn-primary" type="submit" disabled>Create audio</button>
             <button id="cancel-button" type="button" hidden>Cancel</button>

@@ -37,7 +37,7 @@ export const INPUT_FORMATS: InputFormat[] = [
     extensions: ['.pdf'],
     mimeTypes: ['application/pdf'],
     status: 'planned',
-    note: 'Needs the document model to find footnotes, headers and reading order.',
+    note: 'Not yet supported.',
   },
   {
     id: 'docx',

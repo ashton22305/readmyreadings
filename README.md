@@ -2,7 +2,7 @@
 
 Turn a reading into audio that sounds like a person reading it to you.
 
-Upload a text file, Word document, PDF, slideshow or image. ReadMyReadings pulls out the text the way a human reader would read it aloud: page numbers and running headers are left out, footnotes are read where they are cited (or skipped), and paragraphs split across pages are read as one. You check the text, pick a voice and speed, and download the result as audio, an audiobook with chapters, captions, or the reading script.
+Open a text or Markdown file. You check the text, pick a voice and speed, and download the result as audio, captions, or the reading script. The text is read as written, in order. PDFs, Word documents, slides, EPUB and images are planned.
 
 Everything runs in your browser on local models. Files are never uploaded, and no model is downloaded until you ask for it.
 
@@ -15,7 +15,7 @@ This is an early skeleton. The whole flow works end to end, with no models wired
 | Step | Today |
 | --- | --- |
 | Read the file | `.txt` and `.md`. PDF, DOCX, slides, EPUB and images are listed but not supported yet. |
-| Plan the reading | Works: skips page furniture, places footnotes, joins split paragraphs. |
+| Plan the reading | Reads the text as written. Headings can be left out. |
 | Speech | A placeholder engine makes silence of the right length. |
 | Export | WAV, WebVTT captions, reading script (.txt). MP3, M4B and Opus are planned. |
 
@@ -26,8 +26,8 @@ file ──► extractor ──► SourceDocument ──► planReading ──�
          src/lib/extract   (labelled blocks)  src/lib/reading   (what is spoken)   src/lib/tts                        src/lib/export
 ```
 
-- **Extractors** label every block on the page: heading, paragraph, footnote, page header, page number, caption, speaker notes. For PDFs, slides and images this will be done by a local document model.
-- **`planReading`** decides what a person would say aloud, and in what order. It is pure and fully tested.
+- **Extractors** turn a file into its text, in order, with headings marked.
+- **`planReading`** turns that into what is read aloud. It doesn't change the words.
 - **Speech engines** implement `SpeechEngine` (`src/lib/tts/engine.ts`). `generateAudio` speaks each segment, reports progress, and records chapter and caption timings.
 - **Exporters** turn the audio and script into files.
 

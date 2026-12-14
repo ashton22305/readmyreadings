@@ -1,8 +1,8 @@
 import { exportReading } from '../lib/export/formats';
 import { wavBlob } from '../lib/export/wav';
 import { extractDocument } from '../lib/extract';
-import { planReading, relevantOptions } from '../lib/reading/plan';
-import type { FootnoteMode, ReadingOptions, ReadingScript, SourceDocument } from '../lib/reading/types';
+import { planReading } from '../lib/reading/plan';
+import type { ReadingScript, SourceDocument } from '../lib/reading/types';
 import type { SpeechEngine } from '../lib/tts/engine';
 import { estimateAudioSeconds, generateAudio, type GeneratedAudio } from '../lib/tts/generate';
 import { BadOutputError, KokoroEngine } from '../lib/tts/kokoro';
@@ -48,9 +48,8 @@ export function startApp(): void {
     skippedSummary: $('skipped-summary'),
     skippedList: $<HTMLUListElement>('skipped-list'),
     listenForm: $<HTMLFormElement>('listen-form'),
-    readingOptions: $('reading-options'),
-    footnotesSelect: $<HTMLSelectElement>('footnotes-select'),
-    alsoRead: $('also-read'),
+    headingsOption: $('headings-option'),
+    readHeadings: $<HTMLInputElement>('read-headings'),
     voiceSelect: $<HTMLSelectElement>('voice-select'),
     speedInput: $<HTMLInputElement>('speed-input'),
     speedOutput: $<HTMLOutputElement>('speed-output'),
@@ -97,25 +96,6 @@ export function startApp(): void {
     ui.error.hidden = !message;
   };
 
-  const isChecked = (name: keyof ReadingOptions) =>
-    ui.alsoRead.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.checked ?? false;
-  const readOptions = (): ReadingOptions => ({
-    footnotes: ui.footnotesSelect.value as FootnoteMode,
-    readHeadings: isChecked('readHeadings'),
-    readCaptions: isChecked('readCaptions'),
-    readSpeakerNotes: isChecked('readSpeakerNotes'),
-  });
-
-  /** Show only the options for kinds of text the open reading contains. */
-  const showRelevantOptions = () => {
-    const relevant = doc ? relevantOptions(doc) : new Set<string>();
-    for (const el of ui.readingOptions.querySelectorAll<HTMLElement>('[data-option]')) {
-      el.hidden = !relevant.has(el.dataset.option as keyof ReadingOptions);
-    }
-    ui.alsoRead.hidden = !ui.alsoRead.querySelector('[data-option]:not([hidden])');
-    ui.readingOptions.hidden = relevant.size === 0;
-  };
-
   const speed = () => Number(ui.speedInput.value);
 
   /** Show how long the audio will be at the chosen speed. */
@@ -144,7 +124,7 @@ export function startApp(): void {
 
   const renderPreview = () => {
     clearAudio();
-    script = doc ? planReading(doc, readOptions()) : undefined;
+    script = doc ? planReading(doc, { readHeadings: ui.readHeadings.checked }) : undefined;
     const hasText = !!script && script.segments.length > 0;
     updateGenerateButton();
     showAudioLength();
@@ -175,7 +155,6 @@ export function startApp(): void {
       ...script.skipped.map((s) => {
         const li = document.createElement('li');
         li.textContent = s.text;
-        li.title = s.reason;
         return li;
       }),
     );
@@ -184,7 +163,7 @@ export function startApp(): void {
   const setDocument = (next: SourceDocument | undefined) => {
     doc = next;
     ui.skipped.open = false;
-    showRelevantOptions();
+    ui.headingsOption.hidden = !doc?.blocks.some((b) => b.kind === 'heading');
     renderPreview();
     ui.previewSegments.scrollTop = 0;
   };
@@ -244,7 +223,7 @@ export function startApp(): void {
     void loadFile(e.dataTransfer?.files[0]);
   });
 
-  ui.readingOptions.addEventListener('change', renderPreview);
+  ui.readHeadings.addEventListener('change', renderPreview);
 
   const showSpeed = () => {
     ui.speedOutput.textContent = `${speed().toFixed(1)}×`;

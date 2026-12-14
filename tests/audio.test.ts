@@ -9,8 +9,8 @@ const script: ReadingScript = {
   fileName: 'paper.txt',
   skipped: [],
   segments: [
-    { id: 's1', kind: 'heading', text: 'Chapter one', sourceBlockIds: ['b1'] },
-    { id: 's2', kind: 'body', text: 'word '.repeat(155).trim(), sourceBlockIds: ['b2'] },
+    { id: 's1', kind: 'heading', text: 'Chapter one' },
+    { id: 's2', kind: 'body', text: 'word '.repeat(155).trim() },
   ],
 };
 
