@@ -56,6 +56,16 @@ export class ExportError extends Error {
 
 type Compressed = 'm4b' | 'mp3' | 'opus';
 
+/** Whether this browser can make Opus files; it has no fallback encoder, unlike MP3 and AAC. */
+export async function canMakeOpus(sampleRate = 24_000): Promise<boolean> {
+  try {
+    const mb = await import('mediabunny');
+    return await mb.canEncodeAudio('opus', { numberOfChannels: 1, sampleRate, bitrate: BITRATE.opus });
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Encode the chunks one at a time with Mediabunny (loaded only when needed).
  * The browser's own encoder is used where there is one; MP3 always, and AAC

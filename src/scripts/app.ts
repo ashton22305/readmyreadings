@@ -1,15 +1,15 @@
-import { exportReading } from '../lib/export/formats';
+import { canMakeOpus, exportReading } from '../lib/export/formats';
 import { wavBlob } from '../lib/export/wav';
 import { extractDocument } from '../lib/extract';
 import { ScanNeededError } from '../lib/extract/options';
 import type { Reading } from '../lib/reading/types';
 import type { SpeechEngine } from '../lib/tts/engine';
 import { estimateAudioSeconds, generateAudio, type GeneratedAudio } from '../lib/tts/generate';
-import { BadOutputError, KokoroEngine } from '../lib/tts/kokoro';
+import { KokoroEngine } from '../lib/tts/kokoro';
 import { KOKORO_SIZE_MB } from '../lib/tts/kokoro-protocol';
 import { loadScanModel } from '../lib/scan/model';
 import type { ScanFiles } from '../lib/scan/scan-protocol';
-import { detectDevice, type Device } from '../lib/models/runtime';
+import type { Device } from '../lib/models/runtime';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -208,7 +208,7 @@ export function startApp(): void {
       if (waitingForScans) void loadFile(waitingForScans);
     } catch (err) {
       showScanModel("Couldn't load", true);
-      showError(err instanceof Error ? err.message : String(err));
+      console.error('Scan model:', err);
     }
   };
   ui.scanModelButton.addEventListener('click', () => void downloadScanModel());
@@ -320,68 +320,27 @@ export function startApp(): void {
 
   ui.cancelButton.addEventListener('click', () => running?.abort());
 
-  // The speech model downloads as the page opens. It runs on the GPU when the browser can use one, and
-  // on the CPU otherwise: when there's no WebGPU, when the GPU fails to start the model, or when it
-  // produces noise instead of speech, as some GPUs do. Noise is remembered, so a later visit doesn't
-  // download the GPU's model again only to fall back.
-  const GPU_NOISE_KEY = 'speech-gpu-noise';
-  const remember = {
-    get: (key: string) => {
-      try {
-        return localStorage.getItem(key);
-      } catch {
-        return null;
-      }
-    },
-    set: (key: string, value: string) => {
-      try {
-        localStorage.setItem(key, value);
-      } catch {
-        // Without storage, the GPU is tried again on the next visit.
-      }
-    },
-  };
-  /** Set when the GPU failed during this visit; "Try again" then stays on the CPU. */
-  let gpuFailed = false;
+  // The speech model loads as the page opens, on the CPU. The GPU path (WebGPU and the rewrite in
+  // kokoro-patch.ts) is kept for later, but some GPUs give noise, so it's off for now.
   let loadingSpeech = false;
 
   const showSpeechModel = (text: string, failed = false) => showModelState(ui.speechModelStatus, ui.speechModelButton, text, failed);
 
-  const pickDevice = async (): Promise<Device> => {
-    if (gpuFailed || remember.get(GPU_NOISE_KEY)) return 'wasm';
-    return detectDevice();
-  };
-
-  const loadOn = (device: Device) => {
-    if (ui.speechModelSize) ui.speechModelSize.textContent = ` · ${KOKORO_SIZE_MB[device]} MB`;
-    showSpeechModel('Loading');
-    return KokoroEngine.load(device, (fraction) => {
-      if (fraction !== undefined) showSpeechModel(fraction < 1 ? `Loading ${Math.round(fraction * 100)}%` : 'Starting');
-    });
-  };
-
   const loadSpeechModel = async () => {
     if (loadingSpeech) return;
     loadingSpeech = true;
-    showError();
-    let device = await pickDevice();
+    const device: Device = 'wasm';
+    if (ui.speechModelSize) ui.speechModelSize.textContent = ` · ${KOKORO_SIZE_MB[device]} MB`;
+    showSpeechModel('Loading');
     try {
-      let loaded: KokoroEngine;
-      try {
-        loaded = await loadOn(device);
-      } catch (err) {
-        if (device !== 'webgpu') throw err;
-        console.warn(`Speech model: falling back to the CPU. ${err instanceof Error ? err.message : String(err)}`);
-        gpuFailed = true;
-        if (err instanceof BadOutputError) remember.set(GPU_NOISE_KEY, '1');
-        device = 'wasm';
-        loaded = await loadOn(device);
-      }
+      const loaded = await KokoroEngine.load(device, (fraction) => {
+        if (fraction !== undefined) showSpeechModel(fraction < 1 ? `Loading ${Math.round(fraction * 100)}%` : 'Starting');
+      });
       setEngine(loaded);
       showSpeechModel('Ready');
     } catch (err) {
       showSpeechModel("Couldn't load", true);
-      showError(err instanceof Error ? err.message : String(err));
+      console.error('Speech model:', err);
     } finally {
       loadingSpeech = false;
     }
@@ -395,6 +354,11 @@ export function startApp(): void {
     ui.audioPlayer.src = audioUrl;
     ui.output.hidden = false;
   };
+
+  // Not every browser can make Opus files (Firefox can't); don't offer it there.
+  void canMakeOpus().then((ok) => {
+    if (!ok) ui.formatSelect.querySelector('option[value="opus"]')?.remove();
+  });
 
   ui.downloadButton.addEventListener('click', async () => {
     if (!reading || !audio) return;
