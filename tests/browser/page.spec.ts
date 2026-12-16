@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
+import { INPUT_FORMATS } from '../../src/lib/extract/formats';
 
 const textFile = (name: string, content: string): { name: string; mimeType: string; buffer: Buffer } => ({ name, mimeType: 'text/plain', buffer: Buffer.from(content) });
 const letter = textFile('letter.txt', 'Dear John,\n\nthank you for the book.\n\nGoodbye.');
@@ -10,13 +11,21 @@ const open = (page: Page, file: ReturnType<typeof textFile>) => page.locator('#f
 const parts = (page: Page) => page.locator('#preview-segments li');
 const voice = (page: Page) => page.getByRole('combobox', { name: /^Voice/ });
 const createAudio = (page: Page) => page.getByRole('button', { name: 'Create audio' });
-const getVoice = async (page: Page) => {
-  await page.getByRole('button', { name: 'Download Kokoro voice' }).click();
-  await expect(voice(page)).toBeEnabled();
-};
+/** The voice downloads by itself when the page opens. */
+const getVoice = (page: Page) => expect(voice(page)).toBeEnabled();
+
+const test = base.extend<{ holdBack: string[]; hasGpu: boolean; failFirst: string | undefined }>({
+  /** Requests to hold back until the test calls `release()`, such as a model that is still downloading. */
+  holdBack: [[], { option: true }],
+  /** Pretend the browser has a GPU. The stand-in voice reports noise on it. */
+  hasGpu: [false, { option: true }],
+  /** Requests that fail the first time, like a download cut off. */
+  failFirst: [undefined, { option: true }],
+});
+let release: () => void;
 
 let errors: Error[];
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, holdBack, hasGpu, failFirst }) => {
   errors = [];
   page.on('pageerror', (e) => errors.push(e));
   for (const [worker, standIn] of [['kokoro', 'fake-voice'], ['scan', 'fake-scanner']]) {
@@ -29,7 +38,20 @@ test.beforeEach(async ({ page }) => {
     );
   }
   await page.route('https://huggingface.co/**', (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, body: 'model' }));
-  await page.goto('/');
+  const released = new Promise<void>((resolve) => (release = resolve));
+  for (const url of holdBack) {
+    await page.route(url, async (route) => {
+      await released;
+      await route.fallback();
+    });
+  }
+  if (failFirst) {
+    let failed = false;
+    await page.route(failFirst, (route) => (failed ? route.fallback() : ((failed = true), route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' } }))));
+  }
+  if (hasGpu) await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: { requestAdapter: async () => ({}) } }));
+  // A held-back worker can keep the page's load event from firing.
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
 });
 test.afterEach(() => expect(errors).toEqual([]));
 
@@ -88,15 +110,106 @@ test('opens a PDF, and explains an empty and a damaged one', async ({ page }) =>
   await expect(parts(page)).toHaveCount(2);
 });
 
-test('reads a scan once its model is downloaded', async ({ page }) => {
-  const scan = pdf('q 500 0 0 700 50 50 cm BI /W 1 /H 1 /CS /G /BPC 8 ID x EI Q');
-  await open(page, { name: 'scan.pdf', mimeType: 'application/pdf', buffer: scan });
-  await expect(page.getByRole('alert')).toContainText('This PDF is a scan.');
-  await page.getByRole('button', { name: 'Download Scanned pages' }).click();
-  // It opens by itself. The page is 600 by 800 points, drawn at 200 dots an inch.
-  await expect(parts(page)).toHaveText(['Scanned page 1.', 'It is 1667 by 2223.']);
-  await expect(page.locator('#error')).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Ready Scanned pages' })).toBeDisabled();
+test.describe('while the models download', () => {
+  test.use({ holdBack: ['https://huggingface.co/PaddlePaddle/**', '**/kokoro.worker-*.js'] });
+
+  test('reads a scan once its model has downloaded', async ({ page }) => {
+    const scan = pdf('q 500 0 0 700 50 50 cm BI /W 1 /H 1 /CS /G /BPC 8 ID x EI Q');
+    await open(page, { name: 'scan.pdf', mimeType: 'application/pdf', buffer: scan });
+    await expect(page.getByRole('alert')).toContainText('This PDF is a scan.');
+    await expect(page.locator('#scan-model-status')).toHaveText('Loading');
+    release();
+    // It opens by itself. The page is 600 by 800 points, drawn at 200 dots an inch.
+    await expect(parts(page)).toHaveText(['Scanned page 1.', 'It is 1667 by 2223.']);
+    await expect(page.locator('#error')).toBeHidden();
+    await expect(page.locator('#scan-model-status')).toHaveText('Ready');
+    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  });
+
+  test('needs a voice and a file before making audio', async ({ page }) => {
+    await expect(createAudio(page)).toBeDisabled();
+    await open(page, letter);
+    await expect(createAudio(page)).toBeDisabled();
+    await expect(voice(page)).toBeDisabled();
+    release();
+    await getVoice(page);
+    await expect(createAudio(page)).toBeEnabled();
+    await page.getByRole('button', { name: 'Remove file' }).click();
+    await expect(createAudio(page)).toBeDisabled();
+  });
+});
+
+/** A small file of each kind the site reads, by extension, and the paragraphs it should give. */
+const zip = (files: Record<string, string>) => Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([n, t]) => [n, strToU8(t)]))));
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const rels = (links: [string, string, string][]) =>
+  `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${links.map(([id, type, target]) => `<Relationship Id="${id}" Type="${R}/${type}" Target="${target}"/>`).join('')}</Relationships>`;
+const PRESENTATION = `xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="${R}"`;
+const SAMPLES: Record<string, () => Buffer> = {
+  '.txt': () => Buffer.from('First.\n\nSecond.'),
+  '.md': () => Buffer.from('First.\n\nSecond.'),
+  '.markdown': () => Buffer.from('First.\n\nSecond.'),
+  '.pdf': () => pdf('BT /F 12 Tf 50 700 Td (First.) Tj 0 -40 Td (Second.) Tj ET'),
+  '.docx': () =>
+    zip({ 'word/document.xml': '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>First.</w:t></w:r></w:p><w:p><w:r><w:t>Second.</w:t></w:r></w:p></w:body></w:document>' }),
+  '.pptx': () =>
+    zip({
+      '_rels/.rels': rels([['r1', 'officeDocument', 'ppt/presentation.xml']]),
+      'ppt/presentation.xml': `<p:presentation ${PRESENTATION}><p:sldIdLst><p:sldId id="256" r:id="s1"/></p:sldIdLst></p:presentation>`,
+      'ppt/_rels/presentation.xml.rels': rels([['s1', 'slide', 'slides/slide1.xml']]),
+      'ppt/slides/slide1.xml': `<p:sld ${PRESENTATION}><p:cSld><p:spTree><a:p><a:r><a:t>First.</a:t></a:r></a:p><a:p><a:r><a:t>Second.</a:t></a:r></a:p></p:spTree></p:cSld></p:sld>`,
+    }),
+  '.odp': () =>
+    zip({
+      'content.xml':
+        '<o:document-content xmlns:o="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:d="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:t="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><o:body><o:presentation><d:page><t:p>First.</t:p><t:p>Second.</t:p></d:page></o:presentation></o:body></o:document-content>',
+    }),
+  '.epub': () =>
+    zip({
+      'META-INF/container.xml': '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>',
+      'book.opf': '<package><manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>',
+      'a.xhtml': '<html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body><p>First.</p><p>Second.</p></body></html>',
+    }),
+};
+const READY = INPUT_FORMATS.filter((f) => f.status === 'ready');
+
+test('the file picker offers every kind of file the site reads, and nothing else', async ({ page }) => {
+  const accept = (await page.locator('#file-input').getAttribute('accept'))!.split(',');
+  expect(accept.sort()).toEqual(READY.flatMap((f) => [...f.extensions, ...f.mimeTypes]).sort());
+  // Every extension has a sample in the test below.
+  expect(Object.keys(SAMPLES).sort()).toEqual(READY.flatMap((f) => f.extensions).sort());
+});
+
+for (const format of READY) {
+  for (const extension of format.extensions) {
+    test(`opens a ${extension} file chosen in the file picker`, async ({ page }) => {
+      // Browsers don't always know a file's type (Firefox often gives none for .md), so try it without one too.
+      for (const mimeType of [format.mimeTypes[0]!, '']) {
+        const chooser = page.waitForEvent('filechooser');
+        await (mimeType ? page.locator('#drop-zone') : page.getByRole('button', { name: 'Choose another file' })).click();
+        await (await chooser).setFiles({ name: `sample${extension}`, mimeType, buffer: SAMPLES[extension]!() });
+        await expect(page.getByRole('heading', { name: `sample${extension}` })).toBeVisible();
+        await expect(parts(page)).toHaveText(['First.', 'Second.']);
+        await expect(page.locator('#error')).toBeHidden();
+      }
+    });
+  }
+}
+
+test('shows progress while a file opens', async ({ page }) => {
+  // Make reading the file take a moment, as a large one does.
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      return read.call(this);
+    };
+  });
+  await open(page, { name: 'slow.pdf', mimeType: 'application/pdf', buffer: SAMPLES['.pdf']!() });
+  const progress = page.getByRole('progressbar', { name: 'Opening slow.pdf' });
+  await expect(progress).toBeVisible();
+  await expect(parts(page)).toHaveText(['First.', 'Second.']);
+  await expect(page.locator('#file-progress')).toBeHidden();
 });
 
 test('keeps the last file chosen when an earlier one is slower to open', async ({ page }) => {
@@ -150,15 +263,28 @@ test('keeps the open file when another one is not supported', async ({ page }) =
   await expect(parts(page)).toHaveCount(3);
 });
 
-test('needs a voice and a file before making audio', async ({ page }) => {
-  await expect(createAudio(page)).toBeDisabled();
-  await open(page, letter);
-  await expect(createAudio(page)).toBeDisabled();
-  await expect(voice(page)).toBeDisabled();
-  await getVoice(page);
-  await expect(createAudio(page)).toBeEnabled();
-  await page.getByRole('button', { name: 'Remove file' }).click();
-  await expect(createAudio(page)).toBeDisabled();
+test.describe('when a model fails to download', () => {
+  test.use({ failFirst: 'https://huggingface.co/PaddlePaddle/**' });
+
+  test('says so, and loads it on "Try again"', async ({ page }) => {
+    await expect(page.locator('#scan-model-status')).toHaveText("Couldn't load");
+    await expect(page.getByRole('alert')).toContainText('The download failed');
+    await page.getByRole('button', { name: 'Try again Scanned pages' }).click();
+    await expect(page.locator('#scan-model-status')).toHaveText('Ready');
+    await expect(page.getByRole('button', { name: /Try again/ })).toBeHidden();
+  });
+});
+
+test.describe('with a GPU that gives noise', () => {
+  test.use({ hasGpu: true });
+
+  test('speaks on the CPU instead, and remembers that', async ({ page }) => {
+    await getVoice(page);
+    await expect(page.locator('#speech-model-status')).toHaveText('Ready');
+    await expect(page.locator('[data-model-size="speech-model"]')).toHaveText(' · 92 MB');
+    await expect(page.locator('#error')).toBeHidden();
+    expect(await page.evaluate(() => localStorage.getItem('speech-gpu-noise'))).toBe('1');
+  });
 });
 
 test('the predicted length follows the speed', async ({ page }) => {

@@ -12,24 +12,19 @@ export const KOKORO_REVISION = '1939ad2a8e416c0acfeecc08a694d14ef25f2231';
 export const KOKORO_SAMPLE_RATE = 24_000;
 
 /**
- * WebGPU runs the full-precision model; Kokoro's quantized weights sound
- * wrong on it. WebAssembly uses the 8-bit model, which is smaller and faster
- * on a CPU and sounds nearly the same.
+ * WebGPU runs the full-precision model and WebAssembly the 8-bit one, which is smaller and faster on a
+ * CPU and sounds nearly the same.
+ *
+ * The 8-bit file can't serve the GPU: it is dynamically quantized, so about 380 of its nodes are
+ * DynamicQuantizeLinear, MatMulInteger, ConvInteger and DynamicQuantizeLSTM, which ONNX Runtime's WebGPU
+ * backend doesn't implement. Those run on the CPU instead, copying data to and from the GPU around
+ * every one, which is slower than the CPU alone, and its output sounds wrong there. The WebGPU rewrite
+ * in kokoro-patch.ts is also made for the full-precision graph only.
  */
 export const KOKORO_DTYPE = { webgpu: 'fp32', wasm: 'q8' } as const satisfies Record<Device, string>;
 
 /** Download size in megabytes for each device. */
 export const KOKORO_SIZE_MB: Record<Device, number> = { webgpu: 326, wasm: 92 };
-
-/** The files Transformers.js downloads for a device, as it names them in its cache. */
-export function kokoroFileUrls(device: Device): string[] {
-  const base = `https://huggingface.co/${KOKORO_MODEL_ID}/resolve/${KOKORO_REVISION}/`;
-  const model = device === 'webgpu' ? 'onnx/model.onnx' : 'onnx/model_quantized.onnx';
-  return ['config.json', 'tokenizer.json', 'tokenizer_config.json', model].map((f) => base + f);
-}
-
-/** The cache Transformers.js keeps downloaded model files in. */
-export const MODEL_CACHE = 'transformers-cache';
 
 /**
  * The largest peak a working model gives for a short test word. Real speech

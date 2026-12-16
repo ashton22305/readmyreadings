@@ -4,7 +4,7 @@ Turn a reading into audio that sounds like a person reading it to you.
 
 Open a text, Markdown, Word, EPUB or PDF file, or a slideshow, pick a voice and speed, and download the result as audio, captions or text. Photos and images are planned.
 
-Everything runs in your browser on local models. Files are never uploaded, and no model is downloaded until you ask for it.
+Everything runs in your browser on local models, which download as the page opens and stay in the browser's cache. Files are never uploaded.
 
 Live at **https://readmyreadings.ashtonsouth.me**.
 
@@ -14,7 +14,7 @@ Live at **https://readmyreadings.ashtonsouth.me**.
 | --- | --- |
 | Read the file | `.txt`, `.md`, `.docx`, `.pptx`, `.odp`, `.epub` and `.pdf`, as written. Other file types are planned. |
 | Scanned PDFs | [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)'s PP-OCRv6 tiny models, on the CPU. |
-| Speech | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), with 28 American and British English voices, on the CPU or the GPU. |
+| Speech | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), with 28 American and British English voices. It runs on the GPU (WebGPU, a 326 MB download) when it can, and on the CPU (92 MB) when there's no GPU or the GPU can't run it. |
 | Export | M4B, MP3, Opus, WAV, captions (WebVTT) and text. |
 
 Planned work is in the [issues](https://github.com/ashton22305/readmyreadings/issues).

@@ -6,10 +6,10 @@ import type { Reading } from '../lib/reading/types';
 import type { SpeechEngine } from '../lib/tts/engine';
 import { estimateAudioSeconds, generateAudio, type GeneratedAudio } from '../lib/tts/generate';
 import { BadOutputError, KokoroEngine } from '../lib/tts/kokoro';
-import { KOKORO_SIZE_MB, kokoroFileUrls, MODEL_CACHE } from '../lib/tts/kokoro-protocol';
-import { isScanModelCached, loadScanModel } from '../lib/scan/model';
+import { KOKORO_SIZE_MB } from '../lib/tts/kokoro-protocol';
+import { loadScanModel } from '../lib/scan/model';
 import type { ScanFiles } from '../lib/scan/scan-protocol';
-import { allCached, detectDevice, type Device } from '../lib/models/runtime';
+import { detectDevice, type Device } from '../lib/models/runtime';
 
 function $<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -56,9 +56,10 @@ export function startApp(): void {
     formatSelect: $<HTMLSelectElement>('format-select'),
     downloadButton: $<HTMLButtonElement>('download-button'),
     scanModelButton: $<HTMLButtonElement>('scan-model-button'),
-    speechModelButton: document.querySelector<HTMLButtonElement>('[data-model-id="speech-model"]'),
+    scanModelStatus: $('scan-model-status'),
+    speechModelButton: $<HTMLButtonElement>('speech-model-button'),
+    speechModelStatus: $('speech-model-status'),
     speechModelSize: document.querySelector<HTMLElement>('[data-model-size="speech-model"]'),
-    speechDeviceRadios: [...document.querySelectorAll<HTMLInputElement>('[data-model-device="speech-model"] input')],
   };
 
   /** The speech model, once it's ready to speak. */
@@ -162,14 +163,17 @@ export function startApp(): void {
     stopOpening();
     showError();
     const { signal } = (opening = new AbortController());
+    // Shown at once, moving with no end, until the reader can count pages.
+    ui.fileProgress.hidden = false;
+    ui.fileProgressText.textContent = `Opening ${file.name}`;
+    ui.fileProgressBar.removeAttribute('value');
     try {
       const next = await extractDocument(file, {
         signal,
         scanFiles,
-        onProgress: (done, total) => {
+        onProgress: (done, total, stage) => {
           if (signal.aborted) return;
-          ui.fileProgress.hidden = false;
-          ui.fileProgressText.textContent = `Reading scanned page ${done + 1} of ${total}`;
+          ui.fileProgressText.textContent = `Reading ${stage === 'scan' ? 'scanned ' : ''}page ${done + 1} of ${total}`;
           ui.fileProgressBar.max = total;
           ui.fileProgressBar.value = done;
         },
@@ -178,7 +182,7 @@ export function startApp(): void {
       setReading(next);
       if (next.hasUnreadScans) {
         waitingForScans = file;
-        showError('Some pages are scans and were left out. Download “Scanned pages” under Models to read them.');
+        showError('Some pages are scans and are left out for now. They will be read as soon as “Scanned pages” under Models has downloaded.');
       }
     } catch (err) {
       if (signal.aborted) return;
@@ -189,25 +193,26 @@ export function startApp(): void {
   };
   ui.fileCancelButton.addEventListener('click', stopOpening);
 
+  /** Show how a model is loading under Models. The "Try again" button appears only once it has failed. */
+  const showModelState = (status: HTMLElement, retry: HTMLButtonElement, text: string, failed = false) => {
+    status.textContent = text;
+    retry.hidden = !failed;
+  };
+  const showScanModel = (text: string, failed = false) => showModelState(ui.scanModelStatus, ui.scanModelButton, text, failed);
+
   const downloadScanModel = async () => {
-    ui.scanModelButton.disabled = true;
-    ui.scanModelButton.textContent = 'Downloading';
+    showScanModel('Loading');
     try {
-      scanFiles = await loadScanModel((fraction) => {
-        ui.scanModelButton.textContent = `Downloading ${Math.round(fraction * 100)}%`;
-      });
-      ui.scanModelButton.textContent = 'Ready';
+      scanFiles = await loadScanModel((fraction) => showScanModel(`Loading ${Math.round(fraction * 100)}%`));
+      showScanModel('Ready');
       if (waitingForScans) void loadFile(waitingForScans);
     } catch (err) {
-      ui.scanModelButton.disabled = false;
-      ui.scanModelButton.textContent = 'Try again';
+      showScanModel("Couldn't load", true);
       showError(err instanceof Error ? err.message : String(err));
     }
   };
   ui.scanModelButton.addEventListener('click', () => void downloadScanModel());
-  void isScanModelCached().then((cached) => {
-    if (cached && !ui.scanModelButton.disabled) void downloadScanModel();
-  });
+  void downloadScanModel();
 
   ui.fileInput.addEventListener('change', async () => {
     const file = ui.fileInput.files?.[0];
@@ -315,108 +320,75 @@ export function startApp(): void {
 
   ui.cancelButton.addEventListener('click', () => running?.abort());
 
-  // The speech model: download it on request, or start it straight away if the browser already has it.
-  // It runs on the CPU unless the user switches it to the GPU; on WebGPU some GPUs
-  // produce noise instead of speech, so the CPU is the default.
-  const DEVICE_KEY = 'speech-device';
-  let speechDevice: Device = localStorage.getItem(DEVICE_KEY) === 'webgpu' ? 'webgpu' : 'wasm';
-  let kokoro: KokoroEngine | undefined;
-  // Bumped whenever the device changes, so a load that finishes late is thrown away.
-  let speechLoadId = 0;
-  let loadingSpeech: Promise<void> | undefined;
-
-  const setModelButton = (text: string, disabled: boolean) => {
-    if (!ui.speechModelButton) return;
-    ui.speechModelButton.textContent = text;
-    ui.speechModelButton.disabled = disabled;
-  };
-
-  const showDevice = () => {
-    for (const radio of ui.speechDeviceRadios) radio.checked = radio.value === speechDevice;
-    if (ui.speechModelSize) ui.speechModelSize.textContent = ` · ${KOKORO_SIZE_MB[speechDevice]} MB`;
-  };
-
-  const loadSpeechModel = () => {
-    loadingSpeech ??= (async () => {
-      const loadId = speechLoadId;
-      setModelButton('Downloading', true);
+  // The speech model downloads as the page opens. It runs on the GPU when the browser can use one, and
+  // on the CPU otherwise: when there's no WebGPU, when the GPU fails to start the model, or when it
+  // produces noise instead of speech, as some GPUs do. Noise is remembered, so a later visit doesn't
+  // download the GPU's model again only to fall back.
+  const GPU_NOISE_KEY = 'speech-gpu-noise';
+  const remember = {
+    get: (key: string) => {
       try {
-        const loaded = await KokoroEngine.load(speechDevice, (fraction) => {
-          if (loadId === speechLoadId && fraction !== undefined) {
-            setModelButton(fraction < 1 ? `Downloading ${Math.round(fraction * 100)}%` : 'Starting', true);
-          }
-        });
-        if (loadId !== speechLoadId) {
-          loaded.dispose();
-          return;
-        }
-        if (running) running.abort();
-        kokoro = loaded;
-        setEngine(loaded);
-        clearAudio();
-        setModelButton('Ready', true);
-      } catch (err) {
-        if (loadId !== speechLoadId) return;
-        loadingSpeech = undefined;
-        if (err instanceof BadOutputError && speechDevice === 'webgpu') {
-          disableGpu('The GPU produced noise instead of speech on this device.');
-          switchDevice('wasm');
-          showError(err.message);
-          return;
-        }
-        setModelButton('Try again', false);
-        showError(err instanceof Error ? err.message : String(err));
+        return localStorage.getItem(key);
+      } catch {
+        return null;
       }
-    })();
-    return loadingSpeech;
+    },
+    set: (key: string, value: string) => {
+      try {
+        localStorage.setItem(key, value);
+      } catch {
+        // Without storage, the GPU is tried again on the next visit.
+      }
+    },
+  };
+  /** Set when the GPU failed during this visit; "Try again" then stays on the CPU. */
+  let gpuFailed = false;
+  let loadingSpeech = false;
+
+  const showSpeechModel = (text: string, failed = false) => showModelState(ui.speechModelStatus, ui.speechModelButton, text, failed);
+
+  const pickDevice = async (): Promise<Device> => {
+    if (gpuFailed || remember.get(GPU_NOISE_KEY)) return 'wasm';
+    return detectDevice();
   };
 
-  /** Start the model if this device's files are already downloaded; otherwise wait for the button. */
-  const startIfCached = async () => {
-    if (await allCached(MODEL_CACHE, kokoroFileUrls(speechDevice))) void loadSpeechModel();
-  };
-
-  const disableGpu = (reason: string) => {
-    const gpu = ui.speechDeviceRadios.find((r) => r.value === 'webgpu');
-    if (!gpu) return;
-    gpu.disabled = true;
-    gpu.closest('label')?.setAttribute('title', reason);
-  };
-
-  const switchDevice = (device: Device) => {
-    if (device === speechDevice) return;
-    speechDevice = device;
-    localStorage.setItem(DEVICE_KEY, device);
-    speechLoadId++;
-    loadingSpeech = undefined;
-    running?.abort();
-    kokoro?.dispose();
-    kokoro = undefined;
-    setEngine(undefined);
-    clearAudio();
-    showDevice();
-    // Each device has its own model file, so switching may need a new download.
-    setModelButton('Download', false);
-    void startIfCached();
-  };
-
-  ui.speechModelButton?.addEventListener('click', () => void loadSpeechModel());
-  for (const radio of ui.speechDeviceRadios) {
-    radio.addEventListener('change', () => {
-      if (radio.checked) switchDevice(radio.value as Device);
+  const loadOn = (device: Device) => {
+    if (ui.speechModelSize) ui.speechModelSize.textContent = ` · ${KOKORO_SIZE_MB[device]} MB`;
+    showSpeechModel('Loading');
+    return KokoroEngine.load(device, (fraction) => {
+      if (fraction !== undefined) showSpeechModel(fraction < 1 ? `Loading ${Math.round(fraction * 100)}%` : 'Starting');
     });
-  }
-  showDevice();
-  void (async () => {
-    if ((await detectDevice()) !== 'webgpu') {
-      disableGpu("This browser can't use the GPU (WebGPU is off or unsupported).");
-      if (speechDevice === 'webgpu') {
-        speechDevice = 'wasm';
-        showDevice();
+  };
+
+  const loadSpeechModel = async () => {
+    if (loadingSpeech) return;
+    loadingSpeech = true;
+    showError();
+    let device = await pickDevice();
+    try {
+      let loaded: KokoroEngine;
+      try {
+        loaded = await loadOn(device);
+      } catch (err) {
+        if (device !== 'webgpu') throw err;
+        console.warn(`Speech model: falling back to the CPU. ${err instanceof Error ? err.message : String(err)}`);
+        gpuFailed = true;
+        if (err instanceof BadOutputError) remember.set(GPU_NOISE_KEY, '1');
+        device = 'wasm';
+        loaded = await loadOn(device);
       }
+      setEngine(loaded);
+      showSpeechModel('Ready');
+    } catch (err) {
+      showSpeechModel("Couldn't load", true);
+      showError(err instanceof Error ? err.message : String(err));
+    } finally {
+      loadingSpeech = false;
     }
-    await startIfCached();
-  })();
+  };
+
+  ui.speechModelButton.addEventListener('click', () => void loadSpeechModel());
+  void loadSpeechModel();
 
   const showOutput = (result: GeneratedAudio) => {
     audioUrl = URL.createObjectURL(wavBlob(result.chunks, result.sampleRate));

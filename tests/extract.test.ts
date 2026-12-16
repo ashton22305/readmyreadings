@@ -45,5 +45,6 @@ describe('formats', () => {
   it('builds the file picker accept list', () => {
     expect(acceptAttribute()).toContain('.pdf');
     expect(acceptAttribute()).toContain('text/plain');
+    expect(acceptAttribute()).not.toContain('.png');
   });
 });

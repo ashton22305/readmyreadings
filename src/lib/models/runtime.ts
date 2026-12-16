@@ -53,20 +53,6 @@ export class DownloadTracker {
   }
 }
 
-/** Whether every URL is already in the browser's cache from an earlier download. */
-export async function allCached(cacheName: string, urls: string[]): Promise<boolean> {
-  if (typeof caches === 'undefined') return false;
-  try {
-    const cache = await caches.open(cacheName);
-    for (const url of urls) {
-      if (!(await cache.match(url))) return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * How many threads WebAssembly models should use: one per two logical cores
  * (roughly one per physical core), at most 8. One without cross-origin

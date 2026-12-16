@@ -1,4 +1,3 @@
-import { allCached } from '../models/runtime';
 import type { ScanFiles } from './scan-protocol';
 
 /**
@@ -15,25 +14,26 @@ const URLS: Record<keyof ScanFiles, string> = {
 const SIZES: Record<keyof ScanFiles, number> = { find: 1_780_590, read: 4_462_639, settings: 55_571 };
 const CACHE = 'scan-model';
 
-export const isScanModelCached = () => allCached(CACHE, Object.values(URLS));
-
 /** Download the files, or take them from the browser's cache, reporting progress from 0 to 1. */
 export async function loadScanModel(onProgress?: (fraction: number) => void): Promise<ScanFiles> {
   // Where the browser doesn't allow a cache, such as on a page without HTTPS, the files are downloaded each visit.
   const cache = typeof caches === 'undefined' ? undefined : await caches.open(CACHE).catch(() => undefined);
   const total = Object.values(SIZES).reduce((a, b) => a + b, 0);
   let loaded = 0;
+  // When one file fails, stop the others, so they don't go on reporting progress after the failure.
+  const stop = new AbortController();
   const load = async (name: keyof ScanFiles): Promise<ArrayBuffer> => {
     const url = URLS[name];
     const cached = await cache?.match(url);
     if (cached) return cached.arrayBuffer();
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: stop.signal });
     if (!response.ok || !response.body) throw new Error(`The download failed (${response.status}). Try again.`);
     const chunks: Uint8Array<ArrayBuffer>[] = [];
     const reader = response.body.getReader();
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      stop.signal.throwIfAborted();
       chunks.push(value);
       loaded += value.length;
       onProgress?.(Math.min(1, loaded / total));
@@ -42,6 +42,8 @@ export async function loadScanModel(onProgress?: (fraction: number) => void): Pr
     await cache?.put(url, new Response(file)).catch(() => undefined);
     return file.arrayBuffer();
   };
-  const [find, read, settings] = await Promise.all([load('find'), load('read'), load('settings')]);
+  const all = Promise.all([load('find'), load('read'), load('settings')]);
+  all.catch(() => stop.abort());
+  const [find, read, settings] = await all;
   return { find, read, settings };
 }
