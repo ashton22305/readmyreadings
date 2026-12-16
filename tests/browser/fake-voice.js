@@ -1,8 +1,11 @@
 // Stands in for the speech worker: the same messages (see src/lib/tts/kokoro-protocol.ts), with a tone
 // in place of speech, so the tests don't download a model. The text "fail" fails, and "wait" never finishes.
+// On the GPU it reports noise, like a GPU that can't run the model, so the page falls back to the CPU.
 const RATE = 24_000;
 self.onmessage = ({ data: msg }) => {
-  if (msg.type === 'load') {
+  if (msg.type === 'load' && msg.device === 'webgpu') {
+    self.postMessage({ type: 'load-error', message: 'The GPU produced noise.', badOutput: true });
+  } else if (msg.type === 'load') {
     self.postMessage({ type: 'progress', progress: { status: 'progress', file: 'model', loaded: 1, total: 2 } });
     const voices = [
       { id: 'one', name: 'Voice one', language: 'en-us' },

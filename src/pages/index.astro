@@ -30,27 +30,17 @@ import '@fontsource-variable/figtree/wght.css';
                   <span id={`${model.id}-name`}>{model.name}</span>
                   <span class="text-sm text-forest-600" data-model-size={model.id}> · {model.sizeMB} MB</span>
                 </span>
-                <span class="flex flex-wrap items-center gap-3">
-                  {model.chooseDevice && (
-                    <fieldset class="switch" data-model-device={model.id}>
-                      <legend class="sr-only">Run {model.name} on</legend>
-                      <label>
-                        <input type="radio" name={`${model.id}-device`} value="wasm" checked />
-                        CPU
-                      </label>
-                      <label>
-                        <input type="radio" name={`${model.id}-device`} value="webgpu" />
-                        GPU
-                      </label>
-                    </fieldset>
-                  )}
+                {/* Both models load as the page opens. The button only shows if loading fails. */}
+                <span class="flex items-center gap-3">
+                  <span id={`${model.id}-status`} class="text-sm text-forest-600" data-model-status={model.id}>Loading</span>
                   <button
                     id={`${model.id}-button`}
                     type="button"
                     data-model-id={model.id}
                     aria-labelledby={`${model.id}-button ${model.id}-name`}
+                    hidden
                   >
-                    Download
+                    Try again
                   </button>
                 </span>
               </li>

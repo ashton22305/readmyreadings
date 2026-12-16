@@ -76,7 +76,8 @@ export const INPUT_FORMATS: InputFormat[] = [
   },
 ];
 
-export function acceptAttribute(formats: InputFormat[] = INPUT_FORMATS): string {
+/** The file picker's `accept` list: only the formats that can be read now, so the picker doesn't offer the rest. */
+export function acceptAttribute(formats: InputFormat[] = INPUT_FORMATS.filter((f) => f.status === 'ready')): string {
   return formats.flatMap((f) => [...f.extensions, ...f.mimeTypes]).join(',');
 }
 

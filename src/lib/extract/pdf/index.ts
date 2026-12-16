@@ -44,7 +44,10 @@ export async function extractPdf(fileName: string, data: ArrayBuffer, options: E
     const pdf = await task.promise;
     const pages: PageText[] = [];
     // One page at a time, to keep memory low in long books.
-    for (let number = 1; number <= pdf.numPages; number++) pages.push(await withPage(pdf, number, readText));
+    for (let number = 1; number <= pdf.numPages; number++) {
+      options.onProgress?.(number - 1, pdf.numPages, 'page');
+      pages.push(await withPage(pdf, number, readText));
+    }
     const withoutText = pages.flatMap((page, i) => (page.items.length ? [] : [i]));
 
     let hasUnreadScans = false;
@@ -52,7 +55,7 @@ export async function extractPdf(fileName: string, data: ArrayBuffer, options: E
       await withScanner(options.scanFiles, async (scanner) => {
         for (const [done, i] of withoutText.entries()) {
           options.signal?.throwIfAborted();
-          options.onProgress?.(done, withoutText.length);
+          options.onProgress?.(done, withoutText.length, 'scan');
           pages[i] = await withPage(pdf, i + 1, async (page) => {
             const { image, scale } = await draw(page);
             const { width, height } = page.getViewport({ scale: 1 });
