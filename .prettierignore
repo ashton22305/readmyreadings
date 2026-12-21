@@ -1,0 +1,10 @@
+dist/
+.astro/
+node_modules/
+coverage/
+reports/
+test-results/
+playwright-report/
+eslint-report.json
+package-lock.json
+tests/fixtures/
