@@ -55,3 +55,45 @@ jobs:
         with:
           name: browser-test-results
           path: test-results/
+
+  static-analysis:
+    name: Static analysis and coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: ESLint JSON report
+        continue-on-error: true
+        run: npm run lint:report
+      - name: Print ESLint findings
+        if: always()
+        continue-on-error: true
+        run: |
+          if [ -f eslint-report.json ]; then
+            jq -r '.[] | .filePath as $file | .messages[] | "\($file):\(.line):\(.column): \(.message) (\(.ruleId // "unknown"))"' eslint-report.json
+          fi
+      - name: Duplication report
+        continue-on-error: true
+        run: npm run duplication
+      - name: Formatting report
+        continue-on-error: true
+        run: npm run format:check
+      - name: Unit coverage report
+        run: npm run test:coverage
+      - name: Upload static analysis reports
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-analysis-report
+          path: |
+            eslint-report.json
+            reports/jscpd/
+            coverage/
+          if-no-files-found: ignore
+          retention-days: 7

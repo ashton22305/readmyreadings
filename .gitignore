@@ -10,3 +10,6 @@ npm-debug.log*
 .idea/
 test-results/
 playwright-report/
+coverage/
+reports/
+eslint-report.json
