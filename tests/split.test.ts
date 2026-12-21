@@ -33,4 +33,14 @@ describe('splitForSpeech', () => {
   it('collapses whitespace', () => {
     expect(splitForSpeech('One.\n\n  Two.')).toEqual(['One.', 'Two.']);
   });
+
+  it('handles blank and abbreviation-only input', () => {
+    expect(splitSentences(' \n\t ')).toEqual([]);
+    expect(splitSentences('Dr.')).toEqual(['Dr.']);
+  });
+
+  it('honors exact clause and word limits', () => {
+    expect(splitForSpeech('a, b', 3)).toEqual(['a,', 'b']);
+    expect(splitForSpeech('aa bb cc', 5)).toEqual(['aa bb', 'cc']);
+  });
 });
