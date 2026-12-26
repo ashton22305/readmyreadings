@@ -1,5 +1,3 @@
 Test file
 
 Has some text in the headers and footers
-
-Slide footer

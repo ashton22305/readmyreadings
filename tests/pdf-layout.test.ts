@@ -32,7 +32,7 @@ describe('layOutPages', () => {
           item('1', 163, 96, small),
         ),
       ]),
-    ).toEqual(['Water is H2O, they say.1']);
+    ).toEqual(['Water is H2O, they say.']);
   });
 
   it('reads down the left column and then the right, after a title across both', () => {
@@ -77,20 +77,95 @@ describe('layOutPages', () => {
     expect(layOutPages([page(...entry(100), ...entry(136), ...entry(172))])).toHaveLength(3);
   });
 
-  it('leaves page numbers, split words and paragraphs that run on to the next page as they are', () => {
-    const first = page(
-      ...lines([full('word'), 'and then he went on to say that pract-'], 50, 100),
-      item('7', 300, 700),
-    );
+  it('mends words and paragraphs that run on to the next page', () => {
+    const first = page(...lines([full('word'), 'and then he went on to say that pract-'], 50, 100));
     expect(layOutPages([first, page(item('ice makes perfect.', 50, 100))])).toEqual([
-      `${full('word')} and then he went on to say that pract-`,
-      '7',
-      'ice makes perfect.',
+      `${full('word')} and then he went on to say that practice makes perfect.`,
     ]);
+    // A new sentence is a new paragraph.
+    const ended = page(...lines(['and then he went on to say that it was so'], 50, 100));
+    expect(layOutPages([ended, page(item('Practice makes perfect.', 50, 100))])).toHaveLength(2);
   });
 
   it('reads sideways text by itself, after the rest of the page', () => {
     const stamp = [item('Stamped', 20, 400, { angle: 270 }), item('here', 20, 360, { angle: 270 })];
     expect(layOutPages([page(...stamp, ...lines([full('word'), full('word')], 50, 100))]).at(-1)).toBe('Stamped here');
+  });
+});
+
+describe('headers, footers and page numbers', () => {
+  const body = (n: number) => item(`Page ${'abcdefgh'[n] ?? ''} has text of its own.`, 50, 300 + n * 20);
+  const pages = (count: number, extra: (n: number) => TextItem[]) =>
+    layOutPages(Array.from({ length: count }, (_, n) => page(...extra(n), body(n))));
+  const bodies = (count: number) => Array.from({ length: count }, (_, n) => body(n).text);
+
+  it('are left out', () => {
+    const read = pages(4, (n) => [
+      item(n % 2 ? 'The Name of the Book' : 'A. N. Author', 50, 40),
+      item(`${n + 12}`, 300, 760),
+      item(`Printed on day ${n + 3} of 9`, 50, 780),
+    ]);
+    expect(read).toEqual(bodies(4));
+  });
+
+  it('are left out with Roman numerals, and when a section is named on one page only', () => {
+    const numerals = ['viii', 'ix', 'x', 'xi'];
+    const read = pages(4, (n) => [
+      item(n === 2 ? 'Another Section' : 'First Section', 50, 40),
+      item(numerals[n] ?? '', 300, 760),
+    ]);
+    expect(read).toEqual(bodies(4));
+  });
+
+  it('are not mistaken for titles, numbers and text that only look like them', () => {
+    const title = (n: number) => [item(`Chapter ${n * 3 + 1}`, 50, 60, { size: 20 })];
+    expect(pages(4, title)).toHaveLength(8);
+    expect(pages(4, (n) => [item(`${[5, 90, 14, 2][n] ?? 0}`, 300, 760)])).toHaveLength(8);
+    expect(pages(4, () => [item('Said in the middle', 50, 200)])).toHaveLength(8);
+    expect(pages(1, () => [item('1', 300, 760)])).toHaveLength(2);
+  });
+
+  it('are read if there is nothing else', () => {
+    const same = page(item('A ticket for one', 50, 40));
+    expect(layOutPages([same, same])).toEqual(['A ticket for one', 'A ticket for one']);
+  });
+});
+
+describe('notes', () => {
+  const raised = (text: string, x: number, y: number) => item(text, x, y - 4, { size: 6 });
+  const read = (...items: TextItem[]) => layOutPages([page(...items)]);
+
+  it('are left out, with the lines that follow on and the markers that point to them', () => {
+    expect(
+      read(
+        item('He was right', 50, 100),
+        raised('1', 110, 100),
+        item(' about it.', 113, 100),
+        item('It was a long day for all of the people who were there.', 50, 140),
+        raised('1', 50, 700),
+        item('See the other book,', 54, 700, { size: 8 }),
+        item('on page nine.', 50, 709, { size: 8 }),
+      ),
+    ).toEqual(['He was right about it.', 'It was a long day for all of the people who were there.']);
+  });
+
+  it('are left out when their symbols are not raised, but bullets are read', () => {
+    const small = (text: string, y: number) => item(text, 60, y, { size: 8 });
+    const star = item('*', 50, 700, { size: 8 });
+    const body = 'All of the costs* are shown in the table on the next page.';
+    expect(read(item(body, 50, 100), star, small('In dollars.', 700))).toEqual([body.replace('*', '')]);
+    expect(read(item(body.replace('*', ''), 50, 100), star, small('In dollars.', 700))).toHaveLength(2);
+  });
+
+  it.each([
+    ['10', '2', '102'],
+    ['5 cm', '3', '5 cm3'],
+    ['2', 'nd', '2nd'],
+    ['since 1999', '4', 'since 1999'],
+    ['the end.”', '4,5', 'the end.”'],
+    ['every person', 'a', 'every person'],
+    ['x', 'n', 'xn'],
+  ])('are told from powers and endings: %s and %s', (text, marker, expected) => {
+    expect(read(item(text, 50, 100), raised(marker, 50 + text.length * 5, 100))).toEqual([expected]);
   });
 });

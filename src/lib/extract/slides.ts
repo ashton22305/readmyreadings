@@ -23,6 +23,21 @@ function openDiagram(ids: Element, openLink: OpenLink): Element | undefined {
   return drawing?.textContent.trim() ? drawing : content;
 }
 
+function powerPointText(el: Element): string {
+  if (el.localName === 't') return el.textContent;
+  return el.localName === 'br' ? ' ' : '';
+}
+
+/** Places for what is on every slide: footer, slide number and date. */
+const RUNNING = new Set(['ftr', 'sldNum', 'dt', 'hdr']);
+
+function isRunning(shape: Element): boolean {
+  const about = child(shape, 'nvSpPr');
+  const own = about && child(about, 'nvPr');
+  const place = own && child(own, 'ph');
+  return !!place && RUNNING.has(attribute(place, 'type') ?? '');
+}
+
 /**
  * The text of every paragraph on a PowerPoint slide, in the order the slide stores them.
  * `openLink` opens another file the slide links to.
@@ -36,6 +51,7 @@ function powerPointParagraphs(slide: Element, openLink: OpenLink): string[] {
       if (version) visit(version, paragraph);
       return;
     }
+    if (el.localName === 'sp' && isRunning(el)) return;
     if (el.localName === 'relIds') {
       const diagram = openDiagram(el, openLink);
       if (diagram) visit(diagram, undefined);
@@ -47,8 +63,7 @@ function powerPointParagraphs(slide: Element, openLink: OpenLink): string[] {
       for (const c of childElements(el)) visit(c, inner);
       return;
     }
-    if (paragraph && el.localName === 't') paragraph.text += el.textContent;
-    if (paragraph && el.localName === 'br') paragraph.text += ' ';
+    if (paragraph) paragraph.text += powerPointText(el);
     for (const c of childElements(el)) visit(c, paragraph);
   };
   visit(slide, undefined);
@@ -89,6 +104,7 @@ function openDocumentParagraphs(page: Element): string[] {
     if (node.nodeType !== 1) return;
     const name = (node as Element).localName;
     if (NOT_ON_SLIDE.has(name)) return;
+    if (/^(?:footer|page-number|date-time|header)$/.test(attribute(node as Element, 'class') ?? '')) return;
     let inside = paragraph;
     if (name === 'p' || name === 'h') {
       inside = { text: '' };
@@ -112,7 +128,7 @@ function extractOpenDocument(content: Uint8Array): string[] {
     .flatMap(openDocumentParagraphs);
 }
 
-/** Slideshows (.pptx and .odp): the text on each slide, as written. Hidden slides and speaker notes aren't read. */
+/** Slideshows (.pptx and .odp): the text on each slide. Hidden slides, speaker notes, footers and slide numbers aren't read. */
 export function extractSlides(fileName: string, bytes: Uint8Array): Reading {
   if (isOldOrLocked(bytes)) throw new Error(OLD_OR_LOCKED);
   try {

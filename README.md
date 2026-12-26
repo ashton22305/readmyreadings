@@ -10,12 +10,12 @@ Live at **https://readmyreadings.ashtonsouth.me**.
 
 ## Status
 
-| Step          | Today                                                                                                                                                |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read the file | `.txt`, `.md`, `.docx`, `.pptx`, `.odp`, `.epub` and `.pdf`, as written. Other file types are planned.                                               |
-| Scanned PDFs  | [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)'s PP-OCRv6 tiny models, on the CPU.                                                           |
-| Speech        | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), with 28 American and British English voices, on the CPU (a 92 MB download). The GPU is planned. |
-| Export        | M4B, MP3, Opus (where the browser can make it), WAV, captions (WebVTT) and text.                                                                     |
+| Step          | Today                                                                                                                                                 |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read the file | `.txt`, `.md`, `.docx`, `.pptx`, `.odp`, `.epub` and `.pdf`. Page numbers, headers, footers and footnotes are left out. Other file types are planned. |
+| Scanned PDFs  | [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)'s PP-OCRv6 tiny models, on the CPU.                                                            |
+| Speech        | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), with 28 American and British English voices, on the CPU (a 92 MB download). The GPU is planned.  |
+| Export        | M4B, MP3, Opus (where the browser can make it), WAV, captions (WebVTT) and text.                                                                      |
 
 Planned work is in the [issues](https://github.com/ashton22305/readmyreadings/issues).
 
@@ -26,7 +26,7 @@ file ──► extractor ──► Reading ──► SpeechEngine ──► Gene
          src/lib/extract  (paragraphs)  src/lib/tts                    src/lib/export
 ```
 
-- **Extractors** turn a file into a `Reading`: its paragraphs, as written and in order. Pages of a PDF that are only pictures go through `src/lib/scan` first.
+- **Extractors** turn a file into a `Reading`: its paragraphs, in order, without what would interrupt a listener: page numbers, headers, footers and footnotes. Pages of a PDF that are only pictures go through `src/lib/scan` first.
 - **Speech engines** implement `SpeechEngine` (`src/lib/tts/engine.ts`). `generateAudio` speaks each paragraph, reports progress, and records when each one starts and ends.
 - **Exporters** turn the audio and text into files.
 

@@ -32,6 +32,20 @@ const NOT_TEXT = new Set([
   'iframe',
 ]);
 
+/** What a book calls its page numbers, its notes and the markers that point to them. */
+const NOT_READ = /^(?:doc-)?(?:pagebreak|noteref|footnotes?|endnotes?|rearnotes?)$/;
+
+function isNoteOrPageNumber(el: Element): boolean {
+  const kinds = `${attribute(el, 'type') ?? ''} ${el.getAttribute('epub:type') ?? ''} ${el.getAttribute('role') ?? ''}`;
+  if (kinds.split(/\s+/).some((kind) => NOT_READ.test(kind))) return true;
+  // Older books only raise the marker and link it to the note.
+  const name = el.localName.toLowerCase();
+  if ((name !== 'sup' && name !== 'a') || !/^\s*[[(]?(?:\d{1,4}|[*†‡§¶‖]+)[\])]?\s*$/.test(el.textContent))
+    return false;
+  const [outer, inner] = name === 'a' ? [el, el.getElementsByTagName('sup')[0]] : [el.getElementsByTagName('a')[0], el];
+  return !!inner && !!outer?.getAttribute('href')?.includes('#');
+}
+
 /** The text of a page, split into paragraphs wherever the page starts a new block. */
 function paragraphsOf(root: Element): string[] {
   const paragraphs: string[] = [];
@@ -45,7 +59,7 @@ function paragraphsOf(root: Element): string[] {
     if (node.nodeType !== 1) return;
     const el = node as Element;
     const name = el.localName.toLowerCase();
-    if (NOT_TEXT.has(name) || el.hasAttribute('hidden')) return;
+    if (NOT_TEXT.has(name) || el.hasAttribute('hidden') || isNoteOrPageNumber(el)) return;
     if (name === 'br') text += ' ';
     const isBlock = BLOCKS.has(name);
     if (isBlock) endParagraph();
@@ -79,7 +93,7 @@ function parsePage(bytes: Uint8Array): Element {
   return new DOMParser().parseFromString(source.replace(SELF_CLOSED, '<$1$2></$1>'), 'text/html').documentElement;
 }
 
-/** EPUB books: the text of every page, as written, in the book's own order. */
+/** EPUB books: the text of every page, in the book's own order, without its notes and page numbers. */
 export function extractEpub(fileName: string, bytes: Uint8Array): Reading {
   try {
     const CONTAINER = 'META-INF/container.xml';
