@@ -72,6 +72,5 @@ export function withoutRunningLines(pages: Layer[], bodySize: number): Layer[] {
   const enoughPages = Math.max(3, pages.length / 3);
   for (const line of edges.flat()) if ((slots.get(slotOf(line))?.size ?? 0) >= enoughPages) running.add(line);
 
-  const left = pages.map((page) => ({ ...page, lines: page.lines.filter((line) => !running.has(line)) }));
-  return left.some((page) => page.lines.length) ? left : pages;
+  return pages.map((page) => ({ ...page, lines: page.lines.filter((line) => !running.has(line)) }));
 }

@@ -62,15 +62,9 @@ FOR FURTHER INFORMATION CONTACT:
 
 Michael Migliori, Evaluator, Evaluation and Compliance Program:
 
-czma.evaluations@noaa.gov, (443) 332–8936. Copies of the previous evaluation findings may be viewed and
+czma.evaluations@noaa.gov, (443) 332–8936. Copies of the previous evaluation findings may be viewed and downloaded at https://coast.noaa.gov/czm/evaluations. A copy of the most recent performance report may be obtained upon request by contacting NOAA at czma.evaluations@noaa.gov.
 
-downloaded at https://coast.noaa.gov/czm/evaluations. A copy of the most recent performance report may be obtained upon request by contacting NOAA at czma.evaluations@noaa.gov.
-
-SPECIAL ACCOMODATIONS: Requests for sign language interpretation or other auxiliary aids should be directed to Michael.Migliori@ noaa.gov or (443) 332–8936 at least 14 days prior to the meeting date.
-
-SUPPLEMENTARY INFORMATION: Section
-
-312 of the Coastal Zone Management Act (CZMA) requires NOAA to conduct a continuing review of the performance of federally approved coastal management programs. During the evaluation, NOAA will consider the extent to which the state of Louisiana has implemented and enforced the program approved by the Secretary, addressed coastal management needs identified in the CZMA, and adhered to the terms of any grant, loan, or cooperative agreement funded under the CZMA. When the evaluation is complete, NOAA’s Office for Coastal Management will place a notice in the Federal Register announcing the availability of the final evaluation findings.
+SPECIAL ACCOMODATIONS: Requests for sign language interpretation or other auxiliary aids should be directed to Michael.Migliori@ noaa.gov or (443) 332–8936 at least 14 days prior to the meeting date. SUPPLEMENTARY INFORMATION: Section 312 of the Coastal Zone Management Act (CZMA) requires NOAA to conduct a continuing review of the performance of federally approved coastal management programs. During the evaluation, NOAA will consider the extent to which the state of Louisiana has implemented and enforced the program approved by the Secretary, addressed coastal management needs identified in the CZMA, and adhered to the terms of any grant, loan, or cooperative agreement funded under the CZMA. When the evaluation is complete, NOAA’s Office for Coastal Management will place a notice in the Federal Register announcing the availability of the final evaluation findings.
 
 Authority: 16 U.S.C. 1458.
 
@@ -94,53 +88,47 @@ AGENCY: National Marine Fisheries Service (NMFS), National Oceanic and Atmospher
 
 ACTION: Notice; request for comments.
 
-SUMMARY: The Assistant Regional Administrator for Sustainable Fisheries, Greater Atlantic Region, NMFS, has made a preliminary determination that
-
-khammond on DSK9W7S144PROD with NOTICES3
-
-an Exempted Fishing Permit (EFP) application contains all of the required information and warrants further consideration. The EFP would allow federally permitted fishing vessels to fish outside fishery regulations in support of exempted fishing activities proposed by the Lobster Foundation of Massachusetts (LFoM). Regulations under the Magnuson-Stevens Fishery Conservation and Management Act require publication of this notification to provide interested parties the opportunity to comment on applications for proposed EFPs.
+SUMMARY: The Assistant Regional Administrator for Sustainable Fisheries, Greater Atlantic Region, NMFS, has made a preliminary determination that an Exempted Fishing Permit (EFP) application contains all of the required information and warrants further consideration. The EFP would allow federally permitted fishing vessels to fish outside fishery regulations in support of exempted fishing activities proposed by the Lobster Foundation of Massachusetts (LFoM). Regulations under the Magnuson-Stevens Fishery Conservation and Management Act require publication of this notification to provide interested parties the opportunity to comment on applications for proposed EFPs.
 
 DATES: Comments must be received on or before January 12, 2027.
 
-ADDRESSES: You may submit written comments by email: nmfs.gar.efp@ noaa.gov. Include in the subject line ‘‘LFoM Grappling EFP.’’ All comments received are a part of the public record and may be posted for public viewing without change. All personal identifying information (e.g., name, address), confidential business information, or otherwise sensitive information submitted voluntarily by the sender will be publicly accessible. NMFS will
+ADDRESSES: You may submit written comments by email: nmfs.gar.efp@ noaa.gov. Include in the subject line ‘‘LFoM Grappling EFP.’’ All comments received are a part of the public record and may be posted for public viewing without change. All personal identifying information (e.g., name, address), confidential business information, or otherwise sensitive information submitted voluntarily by the sender will be publicly accessible. NMFS will accept anonymous comments (enter ‘‘anonymous’’ as the signature if you wish to remain anonymous).
 
 TABLE 1—REQUESTED EXEMPTIONS
-
-accept anonymous comments (enter ‘‘anonymous’’ as the signature if you wish to remain anonymous).
 
 FOR FURTHER INFORMATION CONTACT:
 
 Christine Ford, Fishery Management Specialist, Christine.Ford@noaa.gov, (978) 281–9185.
 
-SUPPLEMENTARY INFORMATION: The LFoM
-
-submitted a complete application for an EFP to conduct commercial fishing activities that the regulations would otherwise restrict. This EFP would exempt the participating vessels from the following Federal regulations:
+SUPPLEMENTARY INFORMATION: The LFoM submitted a complete application for an EFP to conduct commercial fishing activities that the regulations would otherwise restrict. This EFP would exempt the participating vessels from the following Federal regulations:
 
 CFR citation Regulation Need for exemption
 
-50 CFR 697.21(b)(2) ............ Gear marking requirements For trial of trap/pot gear with no surface markings (no vertical lines) on trawls of more than three traps.
+50 CFR 697.21(b)(2), Gear marking requirements For trial of trap/pot gear with no surface markings (no vertical lines) on trawls of more than three traps.
 
 TABLE 2—PROJECT SUMMARY
 
-Project start ...................................... 02/01/2027.
+Project start, 02/01/2027.
 
-Project end ....................................... 04/30/2027.
+Project end, 04/30/2027.
 
-Project objectives ............................. To evaluate the reliability and practicality of locating and retrieving lobster trawls by grappling after a soak,
+Project objectives, To evaluate the reliability and practicality of locating and retrieving lobster trawls by grappling after a soak, while assessing whether electronic gear-location information allows other fishermen, including mobile-gear fishermen, to identify and avoid the trawls.
 
-while assessing whether electronic gear-location information allows other fishermen, including mobile-gear fishermen, to identify and avoid the trawls. Project location ................................ South Island Restricted Area.
+Project location, South Island Restricted Area.
 
-Number of vessels ........................... 2.
+Number of vessels, 2.
 
-Number of trips ................................ Up to 60.
+Number of trips, Up to 60.
 
-Trip duration (days) ......................... 1 day.
+Trip duration (days), 1 day.
 
-Total number of days ....................... Up to 60.
+Total number of days, Up to 60.
 
-Gear type(s) ..................................... Trap/pot.
+Gear type(s), Trap/pot.
 
-Number of tows or sets ................... 10–20 per trip. Duration of tows or sets .................. Up to 4 days.
+Number of tows or sets, 10–20 per trip.
+
+Duration of tows or sets, Up to 4 days.
 
 Project Narrative
 
@@ -162,13 +150,7 @@ The goals of this project are to explore the use of grappling and electronic gea
 
 This permit would only exempt vessels from the specified Federal regulations in Federal waters. The applicant would be responsible for obtaining all required State authorizations. Other than gear markings, all trap/pot trawls would be consistent with the regulations of the management area where the vessel was fishing and would be fished in accordance with the participating vessels’ standard operations (number and length of trips, length of trips, soak times, trap limits, etc.).
 
-The ropeless trawls would be retrieved using conventional grappling methods. Participants would use the Acbotics Geo-locator to locate their trawls on the ocean floor, and then grapple the existing groundline between the traps to retrieve the gear. Once the gear has been successfully engaged by the grapple, it would be brought to the surface using conventional hauling methods. The participants have been lobster fishing for over 30 years each,
-
-khammond on DSK9W7S144PROD with NOTICES3
-
-and have extensive experience retrieving lobster trawls, including via grappling. The applicant has a high level of confidence in their ability to successfully retrieve the trawls via grappling. If a participant was unable to retrieve a trawl on the initial attempt, the participant would use the available acoustic location information and recorded deployment coordinates to make additional retrieval attempts. If retrieval remained unsuccessful, participants would document the incident, including the gear identification, last known location, date, retrieval attempts, and circumstances preventing recovery. The incident
-
-would be reported to LFoM, and any gear loss would be documented in the participants required weekly gear loss report. Additional recovery attempts would be coordinated as appropriate, with safety and weather conditions taken into consideration.
+The ropeless trawls would be retrieved using conventional grappling methods. Participants would use the Acbotics Geo-locator to locate their trawls on the ocean floor, and then grapple the existing groundline between the traps to retrieve the gear. Once the gear has been successfully engaged by the grapple, it would be brought to the surface using conventional hauling methods. The participants have been lobster fishing for over 30 years each, and have extensive experience retrieving lobster trawls, including via grappling. The applicant has a high level of confidence in their ability to successfully retrieve the trawls via grappling. If a participant was unable to retrieve a trawl on the initial attempt, the participant would use the available acoustic location information and recorded deployment coordinates to make additional retrieval attempts. If retrieval remained unsuccessful, participants would document the incident, including the gear identification, last known location, date, retrieval attempts, and circumstances preventing recovery. The incident would be reported to LFoM, and any gear loss would be documented in the participants required weekly gear loss report. Additional recovery attempts would be coordinated as appropriate, with safety and weather conditions taken into consideration.
 
 The Acbotics Geo-locator system incorporates established technologies that have been successfully demonstrated through multiple field and engineering tests. Additional testing is planned for December 2026, to validate the most recent improvements, as well as further development and validation of Acbotics integration with the DeckHand platform. Neither LFoM nor the participants have prior hands-on experience using the Acbotics Geo-locator system. Prior to the start of gear trials, LFoM would coordinate workshops with Acbotics, DeckHand, and the participants; the first workshop is scheduled for January 2027. Workshops would include hands-on demonstrations of the Acbotics geo-locator system, experimental gear setup, deployment and grappling procedures, and recording and reporting requirements. The workshop would allow participants to become familiar with the equipment, practice using the system, and review procedures for successful and unsuccessful gear retrieval. LFoM would work closely with Acbotics, DeckHand, and the participants to ensure they understand the equipment and project requirements. Any additional practice trips or onboard technical assistance would be coordinated with the participants as needed. LFOM’s confidence in the technology is based on previous field testing, technical assessments provided by Acbotics, and the ongoing improvements to the system. Deployment of the Acbotics Geo-locator system under the EFP would be contingent upon successful completion of the additional testing and validation, including integration with the DeckHand platform.
 
@@ -216,9 +198,7 @@ ACTION: Notice of public hearing.
 
 SUMMARY: The South Atlantic Fishery Management Council (Council) will hold a public hearing pertaining to Regulatory Amendment 40 to the Fishery Management Plan (FMP) for the Snapper Grouper Fishery in the South Atlantic Region.
 
-DATES: The public hearing will take place February 8, 2027, beginning at 6 p.m., EDT. For specific dates and times,
-
-see SUPPLEMENTARY INFORMATION. ADDRESSES:
+DATES: The public hearing will take place February 8, 2027, beginning at 6 p.m., EDT. For specific dates and times, see SUPPLEMENTARY INFORMATION. ADDRESSES:
 
 Council address: South Atlantic Fishery Management Council, 4055 Faber Place Drive, Suite 201, N Charleston, SC 29405.
 
@@ -228,12 +208,8 @@ FOR FURTHER INFORMATION CONTACT:
 
 Myra Brouwer, Deputy Director for Management, SAFMC; phone (843) 302–8436 or toll free (866) SAFMC–10; FAX (843) 769–4520; email: myra.brouwer@ safmc.net.
 
-SUPPLEMENTARY INFORMATION: Public
-
-hearing documents, an online public comment form, and other materials will be posted to the Council’s website at https://safmc.net/public-hearings-and-scoping/ as they become available. Written comments should be addressed to John Carmichael, Executive Director, SAFMC, 4055 Faber Place Drive, Suite 201, N Charleston, SC 29405. Written comments must be received by 5 p.m. February 12, 2027. During the hearing Council staff will provide an overview of actions being considered in the amendment and answer clarifying questions on the information presented. Following the presentation and questions, the public will have the opportunity to provide comments on the amendment.
+SUPPLEMENTARY INFORMATION: Public hearing documents, an online public comment form, and other materials will be posted to the Council’s website at https://safmc.net/public-hearings-and-scoping/ as they become available. Written comments should be addressed to John Carmichael, Executive Director, SAFMC, 4055 Faber Place Drive, Suite 201, N Charleston, SC 29405. Written comments must be received by 5 p.m. February 12, 2027. During the hearing Council staff will provide an overview of actions being considered in the amendment and answer clarifying questions on the information presented. Following the presentation and questions, the public will have the opportunity to provide comments on the amendment.
 
 Regulatory Amendment 40
 
 The amendment proposes allowing commercial harvest of black sea bass using pots equipped with on-demand retrieval systems in nearshore areas that
-
-khammond on DSK9W7S144PROD with NOTICES3

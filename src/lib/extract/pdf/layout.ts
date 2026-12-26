@@ -35,14 +35,20 @@ export function layOutPages(pages: PageText[]): string[] {
   );
   const gutters = usualGutters(layers.map(([main]) => main?.lines ?? []));
   const columns = layers.flatMap((layer, page) => {
-    const pageText = layer.flatMap(({ lines }) => lines.map((line) => line.text)).join('\n');
+    const all = layer.flatMap(({ lines }) => lines);
+    const pageText = all.map((line) => line.text).join('\n');
+    // Tables and references can hold more text than the rest, so go by lines long enough to be prose.
+    const mainSize = Math.max(bodySize, commonSize(all.filter((line) => line.text.length >= 40)));
     return layer
       .flatMap(({ lines }) => splitColumns(lines, gutters[page % 2]))
-      .map((lines) => withoutNotes(lines, pageText, bodySize).map(withoutMarkers))
+      .map((lines) => withoutNotes(lines, pageText, mainSize).map(withoutMarkers))
       .filter((lines) => lines.length);
   });
   const leading = measureLeading(columns);
-  const paragraphs = joinRunOns(columns.map((lines) => groupParagraphs(lines, leading, bodySize)));
+  const paragraphs = joinRunOns(
+    columns.flatMap((lines) => groupParagraphs(lines, leading, bodySize)),
+    bodySize,
+  );
   const join = lineJoiner(columns.flatMap((lines) => lines.map((line) => line.text)));
   return paragraphs.map((lines) => join(lines.map((line) => line.text)));
 }
@@ -57,35 +63,48 @@ function leaveOutRunningLines(pages: Layer[][], bodySize: number): Layer[][] {
       bodySize,
     ),
   );
-  return pages.map((layers, page) => layers.map((layer, i) => cleaned[i]?.[page] ?? layer));
+  const isEmpty = !cleaned.flat().some(({ lines }) => lines.length);
+  return isEmpty ? pages : pages.map((layers, page) => layers.map((layer, i) => cleaned[i]?.[page] ?? layer));
 }
 
-/** Join a paragraph cut off by the end of a column or page to the rest of it, which starts in the middle of a sentence. */
-function joinRunOns(columns: Line[][][]): Line[][] {
-  const paragraphs: Line[][] = [];
-  for (const column of columns) {
-    const above = paragraphs.at(-1);
-    const [first, ...others] = column;
-    const last = above?.at(-1);
-    const next = first?.[0];
-    if (
-      above &&
-      first &&
-      last &&
-      next &&
-      Math.abs(last.size - next.size) <= last.size * 0.07 &&
-      last.text.length >= 20 &&
-      !/[.!?:;][)\]”’"']*$/.test(last.text) &&
-      /^\p{Ll}/u.test(next.text)
-    ) {
-      above.push(...first);
-      paragraphs.push(...others);
-    } else {
-      paragraphs.push(...column);
-    }
+/** How many paragraphs, such as a table's rows, can come between the two parts of one. */
+const MAX_BETWEEN = 80;
+
+/**
+ * Join a paragraph cut off by the end of a column or page to the rest of it, which starts in the middle of a
+ * sentence. A table, caption or box between the two is read after it.
+ */
+function joinRunOns(paragraphs: Line[][], bodySize: number): Line[][] {
+  const joined = [...paragraphs];
+  for (let i = 0; i < joined.length; i++) {
+    const paragraph = joined[i] ?? [];
+    const last = paragraph.at(-1);
+    if (!last || last.cells || last.text.length < 20 || ENDED.test(last.text)) continue;
+    // Only the main text is interrupted by other things.
+    const isMain = last.size >= bodySize * 0.93 && !isCaption(paragraph);
+    const between = isMain ? joined.slice(i + 1, i + MAX_BETWEEN).findIndex((other) => !isAside(other, last)) : 0;
+    const next = i + 1 + Math.max(0, between);
+    const rest = joined[next] ?? [];
+    if (!goesOnFrom(last, rest[0])) continue;
+    joined[i] = [...paragraph, ...rest];
+    joined.splice(next, 1);
+    // It may go on further still.
+    i--;
   }
-  return paragraphs;
+  return joined;
 }
+
+const isCaption = (paragraph: Line[]) => CAPTION.test(paragraph[0]?.text ?? '');
+
+/** Is this a table, a caption, or small text, rather than more of the main text? */
+const isAside = (paragraph: Line[], main: Line) =>
+  isCaption(paragraph) || paragraph.every((line) => line.cells ?? line.size < main.size * 0.93);
+
+const goesOnFrom = (last: Line, first: Line | undefined) =>
+  !!first && !first.cells && Math.abs(last.size - first.size) <= last.size * 0.07 && /^\p{Ll}/u.test(first.text);
+
+const ENDED = /[.!?:;][)\]”’"']*$/;
+const CAPTION = /^(?:table|figure|fig\.|chart|box|exhibit)\s*\d/i;
 
 /** The page's text for each direction it runs in, turned upright, with the main direction first. */
 function layersOf({ width, height, items }: PageText): { items: TextItem[]; height: number }[] {

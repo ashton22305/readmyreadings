@@ -165,7 +165,60 @@ describe('notes', () => {
     ['the end.”', '4,5', 'the end.”'],
     ['every person', 'a', 'every person'],
     ['x', 'n', 'xn'],
+    ['', '13', '13'],
   ])('are told from powers and endings: %s and %s', (text, marker, expected) => {
     expect(read(item(text, 50, 100), raised(marker, 50 + text.length * 5, 100))).toEqual([expected]);
+  });
+});
+
+describe('tables and captions', () => {
+  const cells = (y: number, ...texts: string[]) => texts.map((text, i) => item(text, 50 + i * 130, y, { size: 8 }));
+  const table = (y: number) => [
+    ...cells(y, 'Fruit', 'Weight', 'Price', 'Colour'),
+    ...cells(y + 12, 'Apple', '12', '3.40', 'Red'),
+    ...cells(y + 24, 'Pear', '14', '4.10', 'Green'),
+    ...cells(y + 36, 'Plum', '6', '5.20', 'Blue'),
+  ];
+  const rows = ['Fruit, Weight, Price, Colour', 'Apple, 12, 3.40, Red', 'Pear, 14, 4.10, Green', 'Plum, 6, 5.20, Blue'];
+
+  it('reads each row by itself, and the columns of text below a table one after the other', () => {
+    const left = lines(Array<string>(8).fill(full('left')), 50, 200);
+    const right = lines(Array<string>(8).fill(full('right')), 300, 200);
+    const read = layOutPages([page(...table(100), ...left, ...right)]);
+    expect(read.slice(0, 4)).toEqual(rows);
+    expect(read.slice(4).map((p) => p.split(' ')[0])).toEqual(['left', 'right']);
+  });
+
+  it('keeps headings with fewer cells in their table', () => {
+    const heading = [item('Fruit in', 50, 88, { size: 8 }), item('In shops', 310, 88, { size: 8 })];
+    expect(layOutPages([page(...heading, ...table(100))])).toEqual(['Fruit in, In shops', ...rows]);
+  });
+
+  it('are read after a paragraph they interrupt', () => {
+    const first = page(...lines([full('word').replace('.', ' '), 'and he went on to say that all of the'], 50, 100));
+    const second = page(
+      item('Table 1. The fruit he had.', 50, 80),
+      ...table(100),
+      item('people there had eaten.', 50, 200),
+      item('Then he sat down.', 50, 230),
+    );
+    const read = layOutPages([first, second]);
+    expect(read[0]).toMatch(/all of the people there had eaten\.$/);
+    expect(read.slice(1)).toEqual(['Table 1. The fruit he had.', ...rows, 'Then he sat down.']);
+  });
+
+  it('reads a label and what its dots lead to as one entry', () => {
+    const entries = ['Start of the project ............ In May', 'End of the project ............. In June'];
+    expect(layOutPages([page(...lines(entries, 50, 100))])).toEqual([
+      'Start of the project, In May',
+      'End of the project, In June',
+    ]);
+  });
+
+  it('keeps a line that starts in small capitals with the rest of its paragraph', () => {
+    const start = [item('MORE INFORMATION IS HERE:', 50, 100, { size: 7.5 }), item(' The', 145, 100)];
+    expect(layOutPages([page(...start, item('rest of it follows on.', 50, 112))])).toEqual([
+      'MORE INFORMATION IS HERE: The rest of it follows on.',
+    ]);
   });
 });

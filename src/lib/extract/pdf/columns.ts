@@ -1,11 +1,12 @@
 import { groupRows, median, mergeLines, type Line } from './lines';
+import { findTables, toRow } from './tables';
 
 /** Fewest lines side by side that make columns. */
 const MIN_LINES = 4;
 
 /**
  * Split a page's lines into the order a person reads them: down each column, then on to the next.
- * Text as wide as both columns, such as a title, is read where it comes between them.
+ * Text as wide as both columns, such as a title or a table, is read where it comes between them.
  */
 export function splitColumns(lines: Line[], usual: number[] = []): Line[][] {
   return split(lines, usual).map((part) => groupRows(part).map(mergeLines));
@@ -13,8 +14,12 @@ export function splitColumns(lines: Line[], usual: number[] = []): Line[][] {
 
 function split(lines: Line[], usual: number[]): Line[][] {
   if (!lines.length) return [];
-  const gutter = findGutter(lines, usual);
-  if (gutter === undefined) return [lines];
+  const tables = findTables(lines);
+  const inTable = new Set(tables.flat(2));
+  const text = lines.filter((line) => !inTable.has(line));
+  const tableRows = tables.flat().map(toRow);
+  const gutter = findGutter(text, usual);
+  if (gutter === undefined) return [[...text, ...tableRows]];
 
   // Rows that cross the gap between the columns divide the page into bands, each read column by column.
   const parts: Line[][] = [];
@@ -32,8 +37,8 @@ function split(lines: Line[], usual: number[]): Line[][] {
     left = [];
     right = [];
   };
-  for (const row of groupRows(lines)) {
-    if (row.some((line) => crosses(line, gutter))) {
+  for (const row of groupRows([...text, ...tableRows])) {
+    if (row.some((line) => line.cells ?? crosses(line, gutter))) {
       closeBand();
       wide.push(...row);
     } else {
