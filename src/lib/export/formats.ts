@@ -87,12 +87,13 @@ async function encodeCompressed(
   const mb = await import('mediabunny');
   const codec = format === 'm4b' ? 'aac' : format;
   const quality = new mb.Quality({ bitrate: BITRATE[format] });
+  // Few browsers have an MP3 encoder, and one that does ignores the bitrate. Once registered, this one is preferred.
+  if (codec === 'mp3') (await import('@mediabunny/mp3-encoder')).registerMp3Encoder();
   const encodable = await mb.canEncodeAudio(codec, {
     numberOfChannels: 1,
     sampleRate: audio.sampleRate,
     quality,
   });
-  if (!encodable && codec === 'mp3') (await import('@mediabunny/mp3-encoder')).registerMp3Encoder();
   if (!encodable && codec === 'aac') (await import('@mediabunny/aac-encoder')).registerAacEncoder();
   if (!encodable && codec === 'opus') {
     throw new ExportError("This browser can't make Opus files. Try MP3 or the audiobook.");
