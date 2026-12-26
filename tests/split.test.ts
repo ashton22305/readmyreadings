@@ -17,12 +17,21 @@ describe('splitSentences', () => {
   });
 
   it.each([
-    ['The effect was significant (p < .05) in both. It held.', ['The effect was significant (p < .05) in both.', 'It held.']],
+    [
+      'The effect was significant (p < .05) in both. It held.',
+      ['The effect was significant (p < .05) in both.', 'It held.'],
+    ],
     ['.5 percent of it', ['.5 percent of it']],
     ['See example.com for more. Thanks.', ['See example.com for more.', 'Thanks.']],
     ['She has a Ph.D. in law. He does not.', ['She has a Ph.D. in law.', 'He does not.']],
-    ['J. K. Rowling met the U.S. government. So did I. Then we left.', ['J. K. Rowling met the U.S. government.', 'So did I.', 'Then we left.']],
-    ['“Why?” she asked. “No!” It ended.12 The next began.[3] Version 3.12 Came out.', ['“Why?” she asked.', '“No!”', 'It ended.12', 'The next began.[3]', 'Version 3.12 Came out.']],
+    [
+      'J. K. Rowling met the U.S. government. So did I. Then we left.',
+      ['J. K. Rowling met the U.S. government.', 'So did I.', 'Then we left.'],
+    ],
+    [
+      '“Why?” she asked. “No!” It ended.12 The next began.[3] Version 3.12 Came out.',
+      ['“Why?” she asked.', '“No!”', 'It ended.12', 'The next began.[3]', 'Version 3.12 Came out.'],
+    ],
   ])('splits %j', (text, sentences) => {
     expect(splitSentences(text)).toEqual(sentences);
   });

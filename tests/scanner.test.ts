@@ -16,7 +16,7 @@ class FakeWorker extends EventTarget {
   }
 
   readonly url: URL;
-  readonly options?: WorkerOptions;
+  readonly options: WorkerOptions | undefined;
   sent: { message: ToScanWorker; transfer: Transferable[] }[] = [];
   terminated = false;
 
@@ -153,7 +153,7 @@ describe('withScanner', () => {
   it('reuses a scanner across overlapping users and cleans it up after idle time', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('Worker', FakeWorker);
-    const { promise: firstCanFinish, resolve: releaseFirst } = Promise.withResolvers<void>();
+    const { promise: firstCanFinish, resolve: releaseFirst } = Promise.withResolvers<undefined>();
     let firstScanner: Scanner | undefined;
 
     const first = withScanner(files, async (scanner) => {
@@ -173,7 +173,7 @@ describe('withScanner', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(FakeWorker.last.terminated).toBe(false);
 
-    releaseFirst();
+    releaseFirst(undefined);
     await expect(first).resolves.toBe('first');
     await vi.advanceTimersByTimeAsync(29_999);
     expect(FakeWorker.last.terminated).toBe(false);
@@ -207,8 +207,8 @@ describe('withScanner', () => {
   it('invalidates a ScannerError without invalidating a newer shared scanner', async () => {
     vi.useFakeTimers();
     vi.stubGlobal('Worker', FakeWorker);
-    const { promise: firstCanFinish, resolve: releaseFirst } = Promise.withResolvers<void>();
-    const { promise: secondCanFinish, resolve: releaseSecond } = Promise.withResolvers<void>();
+    const { promise: firstCanFinish, resolve: releaseFirst } = Promise.withResolvers<undefined>();
+    const { promise: secondCanFinish, resolve: releaseSecond } = Promise.withResolvers<undefined>();
 
     const first = withScanner(files, async () => {
       await firstCanFinish;
@@ -225,12 +225,12 @@ describe('withScanner', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(FakeWorker.instances).toHaveLength(1);
 
-    releaseFirst();
+    releaseFirst(undefined);
     await firstRejection;
     await vi.advanceTimersByTimeAsync(0);
     expect(worker.terminated).toBe(true);
 
-    releaseSecond();
+    releaseSecond(undefined);
     await secondRejection;
     await vi.advanceTimersByTimeAsync(30_000);
     expect(FakeWorker.instances).toHaveLength(1);

@@ -7,7 +7,8 @@ const isBlank = (image) => {
   const context = canvas.getContext('2d');
   context.drawImage(image, 0, 0);
   const { data } = context.getImageData(0, 0, image.width, image.height);
-  for (let i = 0; i < data.length; i += 4) if (data[i + 3] && Math.min(data[i], data[i + 1], data[i + 2]) < 250) return false;
+  for (let i = 0; i < data.length; i += 4)
+    if (data[i + 3] && Math.min(data[i], data[i + 1], data[i + 2]) < 250) return false;
   return true;
 };
 self.onmessage = ({ data: msg }) => {
@@ -16,5 +17,9 @@ self.onmessage = ({ data: msg }) => {
   pages++;
   const line = (text, y) => ({ text, x0: 100, x1: 100 + text.length * 20, y0: y, y1: y + 40 });
   const { width, height } = msg.image;
-  self.postMessage({ type: 'page', id: msg.id, lines: [line(`Scanned page ${pages}.`, 200), line(`It is ${width} by ${height}.`, 500)] });
+  self.postMessage({
+    type: 'page',
+    id: msg.id,
+    lines: [line(`Scanned page ${pages}.`, 200), line(`It is ${width} by ${height}.`, 500)],
+  });
 };

@@ -8,3 +8,4 @@ playwright-report/
 eslint-report.json
 package-lock.json
 tests/fixtures/
+public/*.png

@@ -24,14 +24,17 @@ const BATCH = 6;
 const MIN_SURE = 0.5;
 
 /** Find and read every line of text in a picture of a page. Positions are along the lines, so a crooked page comes out straight. */
-export async function readPage(image: CanvasImageSource & { width: number; height: number }, models: ScanModels): Promise<ScannedLine[]> {
+export async function readPage(
+  image: CanvasImageSource & { width: number; height: number },
+  models: ScanModels,
+): Promise<ScannedLine[]> {
   const { angle, boxes } = await findText(image, models);
   // Lines of about the same length together, so that little of each batch is padding.
   const order = boxes.map((box) => ({ box, width: lineWidth(box) })).sort((a, b) => a.width - b.width);
   const lines: ScannedLine[] = [];
   for (let i = 0; i < order.length; i += BATCH) {
     const batch = order.slice(i, i + BATCH);
-    const width = Math.max(320, batch.at(-1)!.width);
+    const width = Math.max(320, ...batch.map((line) => line.width));
     const size = 3 * READ_HEIGHT * width;
     const input = new Float32Array(batch.length * size);
     batch.forEach(({ box, width: own }, n) => {
@@ -41,14 +44,19 @@ export async function readPage(image: CanvasImageSource & { width: number; heigh
     const { data, dims } = await models.read(input, [batch.length, 3, READ_HEIGHT, width]);
     const [, steps, choices] = dims as [number, number, number];
     batch.forEach(({ box }, n) => {
-      const { text, sure } = decodeLine(data.subarray(n * steps * choices, (n + 1) * steps * choices), steps, models.letters);
+      const { text, sure } = decodeLine(
+        data.subarray(n * steps * choices, (n + 1) * steps * choices),
+        steps,
+        models.letters,
+      );
       if (text.trim() && sure >= MIN_SURE) lines.push({ ...box, text: text.trim() });
     });
   }
   return lines;
 }
 
-const lineWidth = (box: Box) => Math.max(1, Math.min(MAX_WIDTH, Math.ceil((READ_HEIGHT * (box.x1 - box.x0)) / (box.y1 - box.y0))));
+const lineWidth = (box: Box) =>
+  Math.max(1, Math.min(MAX_WIDTH, Math.ceil((READ_HEIGHT * (box.x1 - box.x0)) / (box.y1 - box.y0))));
 
 async function findText(image: CanvasImageSource & { width: number; height: number }, models: ScanModels) {
   const scale = Math.min(1, FIND_SIZE / Math.max(image.width, image.height));
@@ -57,9 +65,12 @@ async function findText(image: CanvasImageSource & { width: number; height: numb
   const context = blank('page', width, height);
   context.drawImage(image, 0, 0, width, height);
   const input = new Float32Array(3 * width * height);
-  const mean = [0.406, 0.456, 0.485];
-  const spread = [0.225, 0.224, 0.229];
-  fill(input, context.getImageData(0, 0, width, height), width, (value, channel) => (value / 255 - mean[channel]!) / spread[channel]!);
+  fill(
+    input,
+    context.getImageData(0, 0, width, height),
+    width,
+    (value, channel) => (value / 255 - channel.mean) / channel.spread,
+  );
   const { data } = await models.find(input, [1, 3, height, width]);
   return findLines(data, width, height, image.width / width, image.height / height);
 }
@@ -91,14 +102,29 @@ function cutOut(image: CanvasImageSource, box: Box, angle: number, width: number
   return context.getImageData(0, 0, width, READ_HEIGHT);
 }
 
+interface Channel {
+  mean: number;
+  spread: number;
+}
+/** Blue, green and red, with the average and spread of each in the pictures the finding model learned from. */
+const CHANNELS: Channel[] = [
+  { mean: 0.406, spread: 0.225 },
+  { mean: 0.456, spread: 0.224 },
+  { mean: 0.485, spread: 0.229 },
+];
+
 /** Copy a picture into a model's input, which wants all the blue, then all the green, then all the red. */
-function fill(input: Float32Array, { data, width, height }: ImageData, rowLength: number, scale: (value: number, channel: number) => number): void {
-  const tables = [0, 1, 2].map((channel) => Float32Array.from({ length: 256 }, (_, value) => scale(value, channel)));
-  for (let channel = 0; channel < 3; channel++) {
-    const table = tables[channel]!;
+function fill(
+  input: Float32Array,
+  { data, width, height }: ImageData,
+  rowLength: number,
+  scale: (value: number, channel: Channel) => number,
+): void {
+  for (const [channel, usual] of CHANNELS.entries()) {
+    const table = Float32Array.from({ length: 256 }, (_, value) => scale(value, usual));
     for (let y = 0; y < height; y++) {
       const row = (channel * height + y) * rowLength;
-      for (let x = 0; x < width; x++) input[row + x] = table[data[(y * width + x) * 4 + 2 - channel]!]!;
+      for (let x = 0; x < width; x++) input[row + x] = table[data[(y * width + x) * 4 + 2 - channel] ?? 0] ?? 0;
     }
   }
 }

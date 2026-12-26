@@ -21,7 +21,11 @@ export interface PageText {
 export function layOutPages(pages: PageText[]): string[] {
   const bodySize = commonSize(pages.flatMap((page) => page.items));
   // Text at an angle, such as a sideways table or a stamp up the margin, is laid out by itself, after the rest of its page.
-  const layers = pages.map((page) => layersOf(page).map((items) => (page.wholeLines ? items.map((item) => makeLine([item])) : joinPieces(items, bodySize))));
+  const layers = pages.map((page) =>
+    layersOf(page).map((items) =>
+      page.wholeLines ? items.map((item) => makeLine([item])) : joinPieces(items, bodySize),
+    ),
+  );
   const gutters = usualGutters(layers.map(([main]) => main ?? []));
   const columns = layers.flatMap((layer, page) => layer.flatMap((lines) => splitColumns(lines, gutters[page % 2])));
   const leading = measureLeading(columns);

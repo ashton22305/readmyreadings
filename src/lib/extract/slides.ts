@@ -1,21 +1,33 @@
+import { must } from '../must';
 import { toReading, type Reading } from '../reading/types';
-import { attribute, child, childElements, isOldOrLocked, officeLinks, parseXml, unzip } from './zip';
+import { attribute, child, childElements, isOldOrLocked, officeLinks, parseXml, unzip, unzipOne } from './zip';
 
 const DAMAGED = "This slideshow can't be read. It may be damaged.";
-const OLD_OR_LOCKED = 'This slideshow has a password or is in the old .ppt format. Save it as a .pptx without a password.';
+const OLD_OR_LOCKED =
+  'This slideshow has a password or is in the old .ppt format. Save it as a .pptx without a password.';
 
 /** A slideshow whose contents are encrypted. PowerPoint's are caught by `isOldOrLocked`. */
 class LockedError extends Error {
-  message = 'This slideshow has a password. Save it without one to open it here.';
+  override message = 'This slideshow has a password. Save it without one to open it here.';
 }
 
 const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+type OpenLink = (id: string | undefined) => Element | undefined;
+
+/** A SmartArt diagram is kept in two files: its content, and usually a drawing of it, in the order it's drawn. */
+function openDiagram(ids: Element, openLink: OpenLink): Element | undefined {
+  const content = openLink(attribute(ids, 'dm'));
+  const link = content?.getElementsByTagNameNS('*', 'dataModelExt')[0];
+  const drawing = link && openLink(attribute(link, 'relId'));
+  return drawing?.textContent.trim() ? drawing : content;
+}
 
 /**
  * The text of every paragraph on a PowerPoint slide, in the order the slide stores them.
  * `openLink` opens another file the slide links to.
  */
-function powerPointParagraphs(slide: Element, openLink: (id: string | undefined) => Element | undefined): string[] {
+function powerPointParagraphs(slide: Element, openLink: OpenLink): string[] {
   const paragraphs: { text: string }[] = [];
   const visit = (el: Element, paragraph: { text: string } | undefined) => {
     if (el.localName === 'AlternateContent') {
@@ -25,17 +37,18 @@ function powerPointParagraphs(slide: Element, openLink: (id: string | undefined)
       return;
     }
     if (el.localName === 'relIds') {
-      // A SmartArt diagram is kept in two files: its content, and usually a drawing of it, in the order it's drawn.
-      const content = openLink(attribute(el, 'dm'));
-      const link = content?.getElementsByTagNameNS('*', 'dataModelExt')[0];
-      const drawing = link && openLink(attribute(link, 'relId'));
-      const diagram = drawing?.textContent?.trim() ? drawing : content;
+      const diagram = openDiagram(el, openLink);
       if (diagram) visit(diagram, undefined);
       return;
     }
-    if (el.localName === 'p') paragraphs.push((paragraph = { text: '' }));
-    else if (el.localName === 't' && paragraph) paragraph.text += el.textContent ?? '';
-    else if (el.localName === 'br' && paragraph) paragraph.text += ' ';
+    if (el.localName === 'p') {
+      const inner = { text: '' };
+      paragraphs.push(inner);
+      for (const c of childElements(el)) visit(c, inner);
+      return;
+    }
+    if (paragraph && el.localName === 't') paragraph.text += el.textContent;
+    if (paragraph && el.localName === 'br') paragraph.text += ' ';
     for (const c of childElements(el)) visit(c, paragraph);
   };
   visit(slide, undefined);
@@ -43,7 +56,7 @@ function powerPointParagraphs(slide: Element, openLink: (id: string | undefined)
 }
 
 function extractPowerPoint(bytes: Uint8Array, presentation: string): string[] {
-  const list = child(parseXml(unzip(bytes, [presentation])[presentation]!), 'sldIdLst');
+  const list = child(parseXml(unzipOne(bytes, presentation)), 'sldIdLst');
   const links = new Map(officeLinks(bytes, presentation).map((l) => [l.id, l.path]));
   // Each entry has its own "id" as well as the "r:id" that links to the slide.
   const paths = (list ? childElements(list) : [])
@@ -76,9 +89,12 @@ function openDocumentParagraphs(page: Element): string[] {
     if (node.nodeType !== 1) return;
     const name = (node as Element).localName;
     if (NOT_ON_SLIDE.has(name)) return;
-    if (name === 'p' || name === 'h') paragraphs.push((paragraph = { text: '' }));
-    else if (paragraph && ['s', 'tab', 'line-break'].includes(name)) paragraph.text += ' ';
-    for (const c of [...node.childNodes]) visit(c, paragraph);
+    let inside = paragraph;
+    if (name === 'p' || name === 'h') {
+      inside = { text: '' };
+      paragraphs.push(inside);
+    } else if (paragraph && ['s', 'tab', 'line-break'].includes(name)) paragraph.text += ' ';
+    for (const c of [...node.childNodes]) visit(c, inside);
   };
   for (const c of childElements(page)) visit(c, undefined);
   return paragraphs.map((p) => tidy(p.text));
@@ -105,7 +121,7 @@ export function extractSlides(fileName: string, bytes: Uint8Array): Reading {
     const files = unzip(bytes, ['content.xml', 'META-INF/manifest.xml']);
     const manifest = files['META-INF/manifest.xml'];
     if (manifest && parseXml(manifest).getElementsByTagNameNS('*', 'encryption-data').length) throw new LockedError();
-    return toReading(fileName, extractOpenDocument(files['content.xml']!));
+    return toReading(fileName, extractOpenDocument(must(files['content.xml'], 'content.xml')));
   } catch (cause) {
     if (cause instanceof LockedError) throw cause;
     throw new Error(DAMAGED, { cause });

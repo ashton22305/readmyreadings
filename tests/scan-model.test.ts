@@ -9,7 +9,7 @@ const encoder = new TextEncoder();
 const encode = (value: string) => encoder.encode(value);
 
 const modelName = (input: RequestInfo | URL): ModelName => {
-  const url = String(input);
+  const url = input instanceof Request ? input.url : input.toString();
   if (url.includes('det_onnx')) return 'find';
   if (url.includes('inference.yml')) return 'settings';
   return 'read';
@@ -26,7 +26,9 @@ const streamResponse = (chunks: Uint8Array<ArrayBuffer>[], init?: ResponseInit) 
     init,
   );
 
-const expectBytes = (buffer: ArrayBuffer, expected: Uint8Array) => expect(new Uint8Array(buffer)).toEqual(expected);
+const expectBytes = (buffer: ArrayBuffer, expected: Uint8Array) => {
+  expect(new Uint8Array(buffer)).toEqual(expected);
+};
 
 const downloadMock = (chunks: Partial<Record<ModelName, Uint8Array<ArrayBuffer>[]>> = {}) =>
   vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
@@ -178,7 +180,7 @@ describe('loadScanModel', () => {
     expectBytes(files.settings, encode('cached settings'));
     expect(files.read.byteLength).toBe(TOTAL_SIZE + 3);
     expect(new Uint8Array(files.read).slice(0, 3)).toEqual(encode('abc'));
-    expect(onProgress.mock.calls.map(([fraction]) => fraction)).toEqual([
+    expect(onProgress.mock.calls.map(([fraction]) => fraction as number)).toEqual([
       MODEL_SIZES.find / TOTAL_SIZE,
       (MODEL_SIZES.find + MODEL_SIZES.settings) / TOTAL_SIZE,
       (MODEL_SIZES.find + MODEL_SIZES.settings + 3) / TOTAL_SIZE,

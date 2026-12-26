@@ -73,7 +73,8 @@ function scoreGutter(lines: Line[], x: number): number {
   let left: Line[] = [];
   let right: Line[] = [];
   const closeBand = () => {
-    if (isProse(left) ? isProse(right) || isColumns(right, left) : isProse(right) && isColumns(left, right)) score += left.length + right.length;
+    if (isProse(left) ? isProse(right) || isColumns(right, left) : isProse(right) && isColumns(left, right))
+      score += left.length + right.length;
     left = [];
     right = [];
   };
@@ -88,7 +89,9 @@ function scoreGutter(lines: Line[], x: number): number {
 
 /** Is the text beside this column more columns like it? */
 function isColumns(lines: Line[], column: Line[]): boolean {
-  return lines.length >= column.length * 1.5 && widthOf(lines) > widthOf(column) * 1.7 && findGutter(lines) !== undefined;
+  return (
+    lines.length >= column.length * 1.5 && widthOf(lines) > widthOf(column) * 1.7 && findGutter(lines) !== undefined
+  );
 }
 
 const widthOf = (lines: Line[]) => Math.max(...lines.map((l) => l.x1)) - Math.min(...lines.map((l) => l.x0));

@@ -10,8 +10,8 @@ let detected: Promise<Device> | undefined;
 export function detectDevice(): Promise<Device> {
   detected ??= (async () => {
     try {
-      const gpu = (globalThis.navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
-      if (gpu && (await gpu.requestAdapter())) return 'webgpu';
+      const { gpu } = globalThis.navigator as { gpu?: { requestAdapter(): Promise<unknown> } };
+      if (await gpu?.requestAdapter()) return 'webgpu';
     } catch {
       // Fall through to WebAssembly.
     }
@@ -60,6 +60,8 @@ export class DownloadTracker {
  */
 export function wasmThreads(): number {
   if (!globalThis.crossOriginIsolated) return 1;
-  const cores = globalThis.navigator?.hardwareConcurrency ?? 1;
+  // Neither is there everywhere: some browsers leave the number out.
+  const { hardwareConcurrency } = (globalThis as { navigator?: { hardwareConcurrency?: number } }).navigator ?? {};
+  const cores = hardwareConcurrency ?? 1;
   return Math.max(1, Math.min(8, Math.ceil(cores / 2)));
 }

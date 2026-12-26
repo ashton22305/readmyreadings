@@ -20,7 +20,13 @@ const MAX_SLOPE = 0.27;
  * Find the lines of text in the model's map of how likely each point is to be in one.
  * `scaleX` and `scaleY` turn its points into pixels of the image.
  */
-export function findLines(map: Float32Array, width: number, height: number, scaleX: number, scaleY: number): { angle: number; boxes: Box[] } {
+export function findLines(
+  map: Float32Array,
+  width: number,
+  height: number,
+  scaleX: number,
+  scaleY: number,
+): { angle: number; boxes: Box[] } {
   const spots = connectedSpots(map, width, height);
   const x = (point: number) => ((point % width) + 0.5) * scaleX;
   const y = (point: number) => (Math.floor(point / width) + 0.5) * scaleY;
@@ -28,9 +34,17 @@ export function findLines(map: Float32Array, width: number, height: number, scal
   // The page's tilt is the slope most of its long lines agree on.
   const slopes: { slope: number; length: number }[] = [];
   for (const spot of spots) {
-    let sx = 0, sy = 0, sxx = 0, sxy = 0, left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    let sx = 0,
+      sy = 0,
+      sxx = 0,
+      sxy = 0,
+      left = Infinity,
+      right = -Infinity,
+      top = Infinity,
+      bottom = -Infinity;
     for (const point of spot) {
-      const px = x(point), py = y(point);
+      const px = x(point),
+        py = y(point);
       sx += px;
       sy += py;
       sxx += px * px;
@@ -50,7 +64,11 @@ export function findLines(map: Float32Array, width: number, height: number, scal
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
   const boxes: Box[] = [];
   for (const spot of spots) {
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, sure = 0;
+    let x0 = Infinity,
+      x1 = -Infinity,
+      y0 = Infinity,
+      y1 = -Infinity,
+      sure = 0;
     for (const point of spot) {
       const along = x(point) * cos + y(point) * sin;
       const across = y(point) * cos - x(point) * sin;
@@ -58,7 +76,7 @@ export function findLines(map: Float32Array, width: number, height: number, scal
       x1 = Math.max(x1, along);
       y0 = Math.min(y0, across);
       y1 = Math.max(y1, across);
-      sure += map[point]!;
+      sure += map[point] ?? 0;
     }
     const [w, h] = [x1 - x0 + scaleX, y1 - y0 + scaleY];
     if (sure / spot.length < LINE || Math.min(w / scaleX, h / scaleY) < 3) continue;
@@ -71,26 +89,31 @@ export function findLines(map: Float32Array, width: number, height: number, scal
 /** Groups of touching points that are likely to be text. */
 function connectedSpots(map: Float32Array, width: number, height: number): number[][] {
   const seen = new Uint8Array(map.length);
-  const spots: number[][] = [];
-  for (let start = 0; start < map.length; start++) {
-    if (seen[start] || map[start]! <= POINT) continue;
+  const isNew = (point: number) => !seen[point] && (map[point] ?? 0) > POINT;
+
+  const spotFrom = (start: number): number[] => {
     seen[start] = 1;
     const spot = [start];
-    for (let i = 0; i < spot.length; i++) {
-      const point = spot[i]!;
+    // The group grows while it's gone through, as each point adds its neighbours.
+    for (const point of spot) {
       const column = point % width;
-      const visit = (next: number) => {
-        if (seen[next] || map[next]! <= POINT) return;
+      const neighbours = [
+        column > 0 ? point - 1 : -1,
+        column < width - 1 ? point + 1 : -1,
+        point - width,
+        point < width * (height - 1) ? point + width : -1,
+      ];
+      for (const next of neighbours) {
+        if (next < 0 || !isNew(next)) continue;
         seen[next] = 1;
         spot.push(next);
-      };
-      if (column > 0) visit(point - 1);
-      if (column < width - 1) visit(point + 1);
-      if (point >= width) visit(point - width);
-      if (point < width * (height - 1)) visit(point + width);
+      }
     }
-    spots.push(spot);
-  }
+    return spot;
+  };
+
+  const spots: number[][] = [];
+  for (let start = 0; start < map.length; start++) if (isNew(start)) spots.push(spotFrom(start));
   return spots;
 }
 

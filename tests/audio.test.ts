@@ -25,7 +25,8 @@ const captionAudio: GeneratedAudio = {
 };
 
 const captionVtt =
-  'WEBVTT\n\n1\n01:01:01.234 --> 01:01:01.235\none --&gt; two --&gt; three\n\n' + '2\n00:01:00.000 --> 00:01:00.000\nnext\n';
+  'WEBVTT\n\n1\n01:01:01.234 --> 01:01:01.235\none --&gt; two --&gt; three\n\n' +
+  '2\n00:01:00.000 --> 00:01:00.000\nnext\n';
 
 describe('estimateSeconds', () => {
   it('reads 155 words a minute at normal speed', () => {
@@ -87,8 +88,8 @@ describe('generateAudio', () => {
       onProgress: (p) => progress.push(p.done),
     });
     expect(progress).toEqual([1, 2]);
-    expect(audio.timings[1].startSeconds).toBeCloseTo(audio.timings[0].endSeconds + 1);
-    expect(audio.durationSeconds).toBeCloseTo(audio.timings[1].endSeconds);
+    expect(audio.timings[1]!.startSeconds).toBeCloseTo(audio.timings[0]!.endSeconds + 1);
+    expect(audio.durationSeconds).toBeCloseTo(audio.timings[1]!.endSeconds);
     expect(audio.sampleCount).toBe(Math.round(audio.durationSeconds * audio.sampleRate));
     expect(audio.chunks.reduce((n, c) => n + c.length, 0)).toBe(audio.sampleCount);
   });
@@ -169,7 +170,7 @@ describe('exportReading', () => {
     expect(wav).toMatchObject({ fileName: 'paper.wav', mimeType: 'audio/wav' });
     expect(wav.data.size).toBe(44 + audio.sampleCount * 2);
     expect(await (await exportReading('txt', reading, audio)).data.text()).toBe(
-      `First part\n\n${reading.segments[1].text}\n`,
+      `First part\n\n${reading.segments[1]!.text}\n`,
     );
     expect(toWebVtt(audio)).toMatch(/^WEBVTT\n\n1\n00:00:00\.000 --> 00:00:00\.\d{3}\nFirst part/);
     const vtt = await exportReading('vtt', reading, audio);
@@ -188,7 +189,7 @@ describe('exportReading', () => {
     expect(mp3.fileName).toBe('paper.mp3');
     // An ID3 tag (for the title) or an MPEG frame sync.
     expect(
-      new TextDecoder().decode(bytes.slice(0, 3)) === 'ID3' || (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0),
+      new TextDecoder().decode(bytes.slice(0, 3)) === 'ID3' || (bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0),
     ).toBe(true);
     expect(progress.at(-1)).toBeCloseTo(1);
   }, 30_000);

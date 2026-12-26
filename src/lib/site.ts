@@ -18,7 +18,14 @@ export function structuredData(site: URL) {
   return {
     '@context': 'https://schema.org',
     '@graph': [
-      { '@type': 'WebSite', '@id': `${url}#website`, url, name: SITE_NAME, description: SITE_DESCRIPTION, inLanguage: 'en' },
+      {
+        '@type': 'WebSite',
+        '@id': `${url}#website`,
+        url,
+        name: SITE_NAME,
+        description: SITE_DESCRIPTION,
+        inLanguage: 'en',
+      },
       {
         '@type': 'WebApplication',
         '@id': `${url}#app`,
