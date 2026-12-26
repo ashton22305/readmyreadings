@@ -275,15 +275,16 @@ describe('compressed exports', () => {
     expect(exported.data.size).toBe(4);
   });
 
-  it.each(compressedCases)('uses native $codec encoding without a fallback registration', async (testCase) => {
+  it("uses the browser's own AAC encoder, but never its MP3 encoder", async () => {
     h.canEncodeAudio.mockResolvedValue(true);
 
-    await exportReading(testCase.formatId, reading, makeAudio());
+    await exportReading('m4b', reading, makeAudio());
+    expect(h.registerAacEncoder).not.toHaveBeenCalled();
+    expect(h.registerMp3Encoder).not.toHaveBeenCalled();
 
-    expect(testCase.register).not.toHaveBeenCalled();
-    expect(testCase.otherRegister).not.toHaveBeenCalled();
-    expect(h.outputs).toHaveLength(1);
-    expect(h.outputs[0]!.options.format).toBeInstanceOf(testCase.OutputFormat);
+    await exportReading('mp3', reading, makeAudio());
+    expect(h.registerAacEncoder).not.toHaveBeenCalled();
+    expect(h.registerMp3Encoder).toHaveBeenCalledOnce();
   });
 
   it('rejects when encoding produces no output buffer', async () => {
