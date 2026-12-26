@@ -10,12 +10,12 @@ Live at **https://readmyreadings.ashtonsouth.me**.
 
 ## Status
 
-| Step | Today |
-| --- | --- |
-| Read the file | `.txt`, `.md`, `.docx`, `.pptx`, `.odp`, `.epub` and `.pdf`, as written. Other file types are planned. |
-| Scanned PDFs | [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)'s PP-OCRv6 tiny models, on the CPU. |
-| Speech | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), with 28 American and British English voices, on the CPU (a 92 MB download). The GPU is planned. |
-| Export | M4B, MP3, Opus (where the browser can make it), WAV, captions (WebVTT) and text. |
+| Step          | Today                                                                                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read the file | `.txt`, `.md`, `.docx`, `.pptx`, `.odp`, `.epub` and `.pdf`, as written. Other file types are planned.                                               |
+| Scanned PDFs  | [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR)'s PP-OCRv6 tiny models, on the CPU.                                                           |
+| Speech        | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), with 28 American and British English voices, on the CPU (a 92 MB download). The GPU is planned. |
+| Export        | M4B, MP3, Opus (where the browser can make it), WAV, captions (WebVTT) and text.                                                                     |
 
 Planned work is in the [issues](https://github.com/ashton22305/readmyreadings/issues).
 

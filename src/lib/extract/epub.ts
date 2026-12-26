@@ -10,11 +10,25 @@ class ProtectedError extends Error {
 
 /** Elements that start a new paragraph. */
 const BLOCKS = new Set(
-  ('address article aside blockquote body caption center dd details div dl dt figcaption figure footer form h1 h2 h3 h4 h5 h6 ' +
-    'header hr li main nav ol p pre section summary table tbody td tfoot th thead tr ul').split(' '),
+  (
+    'address article aside blockquote body caption center dd details div dl dt figcaption figure footer form h1 h2 h3 h4 h5 h6 ' +
+    'header hr li main nav ol p pre section summary table tbody td tfoot th thead tr ul'
+  ).split(' '),
 );
 /** Elements whose contents aren't text on the page. */
-const NOT_TEXT = new Set(['head', 'script', 'style', 'template', 'noscript', 'rt', 'rp', 'audio', 'video', 'object', 'iframe']);
+const NOT_TEXT = new Set([
+  'head',
+  'script',
+  'style',
+  'template',
+  'noscript',
+  'rt',
+  'rp',
+  'audio',
+  'video',
+  'object',
+  'iframe',
+]);
 
 /** The text of a page, split into paragraphs wherever the page starts a new block. */
 function paragraphsOf(root: Element): string[] {
@@ -43,7 +57,12 @@ function paragraphsOf(root: Element): string[] {
 
 /** Text in the encoding the file declares; nearly always UTF-8. */
 function decode(bytes: Uint8Array): string {
-  const utf16 = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : undefined;
+  const utf16 =
+    bytes[0] === 0xff && bytes[1] === 0xfe
+      ? 'utf-16le'
+      : bytes[0] === 0xfe && bytes[1] === 0xff
+        ? 'utf-16be'
+        : undefined;
   const start = new TextDecoder('latin1').decode(bytes.subarray(0, 200));
   const declared = /^[^<]*<\?xml[^>]*\sencoding=["']([\w-]+)["']/.exec(start)?.[1];
   try {
@@ -88,12 +107,16 @@ export function extractEpub(fileName: string, bytes: Uint8Array): Reading {
     // Fonts are often encrypted in books that anyone can read; pages aren't.
     if (start[ENCRYPTION]) {
       const locked = [...parseXml(start[ENCRYPTION]).getElementsByTagNameNS('*', 'CipherReference')];
-      if (locked.some((ref) => pages.includes(resolvePath('', ref.getAttribute('URI') ?? '')))) throw new ProtectedError();
+      if (locked.some((ref) => pages.includes(resolvePath('', ref.getAttribute('URI') ?? ''))))
+        throw new ProtectedError();
     }
 
     const contents = unzip(bytes, pages);
     if (pages.length && !pages.some((path) => contents[path])) throw new Error('No pages in the book');
-    return toReading(fileName, pages.flatMap((path) => (contents[path] ? paragraphsOf(parsePage(contents[path])) : [])));
+    return toReading(
+      fileName,
+      pages.flatMap((path) => (contents[path] ? paragraphsOf(parsePage(contents[path])) : [])),
+    );
   } catch (cause) {
     if (cause instanceof ProtectedError) throw cause;
     throw new Error(DAMAGED, { cause });

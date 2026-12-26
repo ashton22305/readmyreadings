@@ -2,7 +2,8 @@ import { toReading, type Reading } from '../reading/types';
 import { attribute, child, childElements, isOldOrLocked, officeLinks, parseXml, unzip } from './zip';
 
 const DAMAGED = "This slideshow can't be read. It may be damaged.";
-const OLD_OR_LOCKED = 'This slideshow has a password or is in the old .ppt format. Save it as a .pptx without a password.';
+const OLD_OR_LOCKED =
+  'This slideshow has a password or is in the old .ppt format. Save it as a .pptx without a password.';
 
 /** A slideshow whose contents are encrypted. PowerPoint's are caught by `isOldOrLocked`. */
 class LockedError extends Error {

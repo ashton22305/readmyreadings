@@ -89,7 +89,10 @@ function splitLong(sentence: string, max: number): string[] {
   if (spokenLength(sentence) <= max) return [sentence];
   const clauses = sentence.split(/(?<=[,;:—–])\s+/).flatMap((clause) => {
     if (spokenLength(clause) <= max) return [clause];
-    return pack(clause.split(/\s+/).flatMap((word) => cutWord(word, max)), max);
+    return pack(
+      clause.split(/\s+/).flatMap((word) => cutWord(word, max)),
+      max,
+    );
   });
   return pack(clauses, max);
 }

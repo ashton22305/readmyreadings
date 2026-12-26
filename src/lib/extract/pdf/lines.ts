@@ -57,7 +57,8 @@ export function makeLine(pieces: TextItem[]): Line {
   return { items, text: text.replace(/\s+/g, ' ').trim(), x0: items[0]!.x, x1: end, y: main.y, size };
 }
 
-export const mergeLines = (lines: Line[]): Line => (lines.length === 1 ? lines[0]! : makeLine(lines.flatMap((l) => l.items)));
+export const mergeLines = (lines: Line[]): Line =>
+  lines.length === 1 ? lines[0]! : makeLine(lines.flatMap((l) => l.items));
 
 /** Sort into groups that share a baseline, give or take `tolerance` of the text size. */
 function byBaseline<T extends { y: number; size: number }>(things: T[], tolerance: number): T[][] {
@@ -118,7 +119,8 @@ function withoutOverprint(items: TextItem[]): TextItem[] {
   return items.filter((item) => {
     const key = item.text.trim();
     const same = seen.get(key);
-    if (same?.some((s) => Math.abs(s.x - item.x) < item.size * 0.15 && Math.abs(s.y - item.y) < item.size * 0.15)) return false;
+    if (same?.some((s) => Math.abs(s.x - item.x) < item.size * 0.15 && Math.abs(s.y - item.y) < item.size * 0.15))
+      return false;
     if (same) same.push(item);
     else seen.set(key, [item]);
     return true;
@@ -142,7 +144,8 @@ export function joinPieces(items: TextItem[], bodySize: number): Line[] {
         if (host.y > small.y + 60) break;
         continue;
       }
-      if (small.size >= host.size * 0.86 || small.text.length > 12 || Math.abs(host.y - small.y) < host.size * 0.05) continue;
+      if (small.size >= host.size * 0.86 || small.text.length > 12 || Math.abs(host.y - small.y) < host.size * 0.05)
+        continue;
       const apart = Math.max(small.x0 - host.x1, host.x0 - small.x1, 0);
       if (apart > host.size * 0.4) continue;
       const distance = apart + Math.abs(host.y - host.size * 0.3 - small.y);

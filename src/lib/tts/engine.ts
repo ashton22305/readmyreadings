@@ -27,7 +27,7 @@ export const NARRATION_WPM = 155;
 
 export function estimateSeconds(text: string, speed = 1): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
-  return (words / NARRATION_WPM) * 60 / speed;
+  return ((words / NARRATION_WPM) * 60) / speed;
 }
 
 /**

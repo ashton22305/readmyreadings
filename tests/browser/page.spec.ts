@@ -4,7 +4,11 @@ import { expect, test as base, type Page } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
 import { INPUT_FORMATS } from '../../src/lib/extract/formats';
 
-const textFile = (name: string, content: string): { name: string; mimeType: string; buffer: Buffer } => ({ name, mimeType: 'text/plain', buffer: Buffer.from(content) });
+const textFile = (name: string, content: string): { name: string; mimeType: string; buffer: Buffer } => ({
+  name,
+  mimeType: 'text/plain',
+  buffer: Buffer.from(content),
+});
 const letter = textFile('letter.txt', 'Dear John,\n\nthank you for the book.\n\nGoodbye.');
 
 const open = (page: Page, file: ReturnType<typeof textFile>) => page.locator('#file-input').setInputFiles(file);
@@ -28,7 +32,10 @@ let errors: Error[];
 test.beforeEach(async ({ page, holdBack, hasGpu, failFirst }) => {
   errors = [];
   page.on('pageerror', (e) => errors.push(e));
-  for (const [worker, standIn] of [['kokoro', 'fake-voice'], ['scan', 'fake-scanner']]) {
+  for (const [worker, standIn] of [
+    ['kokoro', 'fake-voice'],
+    ['scan', 'fake-scanner'],
+  ]) {
     await page.route(`**/${worker}.worker-*.js`, async (route) =>
       route.fulfill({
         contentType: 'text/javascript',
@@ -37,7 +44,9 @@ test.beforeEach(async ({ page, holdBack, hasGpu, failFirst }) => {
       }),
     );
   }
-  await page.route('https://huggingface.co/**', (route) => route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, body: 'model' }));
+  await page.route('https://huggingface.co/**', (route) =>
+    route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, body: 'model' }),
+  );
   const released = new Promise<void>((resolve) => (release = resolve));
   for (const url of holdBack) {
     await page.route(url, async (route) => {
@@ -47,9 +56,16 @@ test.beforeEach(async ({ page, holdBack, hasGpu, failFirst }) => {
   }
   if (failFirst) {
     let failed = false;
-    await page.route(failFirst, (route) => (failed ? route.fallback() : ((failed = true), route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' } }))));
+    await page.route(failFirst, (route) =>
+      failed
+        ? route.fallback()
+        : ((failed = true), route.fulfill({ status: 503, headers: { 'Access-Control-Allow-Origin': '*' } })),
+    );
   }
-  if (hasGpu) await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: { requestAdapter: async () => ({}) } }));
+  if (hasGpu)
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, 'gpu', { value: { requestAdapter: async () => ({}) } }),
+    );
   // A held-back worker can keep the page's load event from firing.
   await page.goto('/', { waitUntil: 'domcontentloaded' });
 });
@@ -73,7 +89,8 @@ test('opens, replaces and removes a file', async ({ page }) => {
 });
 
 test('opens a Word document, and explains one it cannot read', async ({ page }) => {
-  const xml = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>From Word.</w:t></w:r></w:p><w:p><w:r><w:t>Second.</w:t></w:r></w:p></w:body></w:document>';
+  const xml =
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>From Word.</w:t></w:r></w:p><w:p><w:r><w:t>Second.</w:t></w:r></w:p></w:body></w:document>';
   const word = (data: Uint8Array) => ({ ...textFile('essay.docx', ''), buffer: Buffer.from(data) });
   await open(page, word(zipSync({ 'word/document.xml': strToU8(xml) })));
   await expect(parts(page)).toHaveText(['From Word.', 'Second.']);
@@ -96,7 +113,9 @@ function pdf(content: string) {
     file += `${i + 1} 0 obj\n${object}\nendobj\n`;
     return `${String(offset).padStart(10, '0')} 00000 n \n`;
   });
-  return Buffer.from(`${file}xref\n0 6\n0000000000 65535 f \n${offsets.join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${file.length}\n%%EOF`);
+  return Buffer.from(
+    `${file}xref\n0 6\n0000000000 65535 f \n${offsets.join('')}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${file.length}\n%%EOF`,
+  );
 }
 
 test('opens a PDF, and explains an empty and a damaged one', async ({ page }) => {
@@ -140,7 +159,8 @@ test.describe('while the models download', () => {
 });
 
 /** A small file of each kind the site reads, by extension, and the paragraphs it should give. */
-const zip = (files: Record<string, string>) => Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([n, t]) => [n, strToU8(t)]))));
+const zip = (files: Record<string, string>) =>
+  Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([n, t]) => [n, strToU8(t)]))));
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const rels = (links: [string, string, string][]) =>
   `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${links.map(([id, type, target]) => `<Relationship Id="${id}" Type="${R}/${type}" Target="${target}"/>`).join('')}</Relationships>`;
@@ -151,7 +171,10 @@ const SAMPLES: Record<string, () => Buffer> = {
   '.markdown': () => Buffer.from('First.\n\nSecond.'),
   '.pdf': () => pdf('BT /F 12 Tf 50 700 Td (First.) Tj 0 -40 Td (Second.) Tj ET'),
   '.docx': () =>
-    zip({ 'word/document.xml': '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>First.</w:t></w:r></w:p><w:p><w:r><w:t>Second.</w:t></w:r></w:p></w:body></w:document>' }),
+    zip({
+      'word/document.xml':
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>First.</w:t></w:r></w:p><w:p><w:r><w:t>Second.</w:t></w:r></w:p></w:body></w:document>',
+    }),
   '.pptx': () =>
     zip({
       '_rels/.rels': rels([['r1', 'officeDocument', 'ppt/presentation.xml']]),
@@ -167,8 +190,10 @@ const SAMPLES: Record<string, () => Buffer> = {
   '.epub': () =>
     zip({
       'META-INF/container.xml': '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>',
-      'book.opf': '<package><manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>',
-      'a.xhtml': '<html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body><p>First.</p><p>Second.</p></body></html>',
+      'book.opf':
+        '<package><manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>',
+      'a.xhtml':
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body><p>First.</p><p>Second.</p></body></html>',
     }),
 };
 const READY = INPUT_FORMATS.filter((f) => f.status === 'ready');
@@ -186,7 +211,9 @@ for (const format of READY) {
       // Browsers don't always know a file's type (Firefox often gives none for .md), so try it without one too.
       for (const mimeType of [format.mimeTypes[0]!, '']) {
         const chooser = page.waitForEvent('filechooser');
-        await (mimeType ? page.locator('#drop-zone') : page.getByRole('button', { name: 'Choose another file' })).click();
+        await (
+          mimeType ? page.locator('#drop-zone') : page.getByRole('button', { name: 'Choose another file' })
+        ).click();
         await (await chooser).setFiles({ name: `sample${extension}`, mimeType, buffer: SAMPLES[extension]!() });
         await expect(page.getByRole('heading', { name: `sample${extension}` })).toBeVisible();
         await expect(parts(page)).toHaveText(['First.', 'Second.']);
@@ -228,10 +255,13 @@ test('keeps the last file chosen when an earlier one is slower to open', async (
 });
 
 test('opens an EPUB, even with pages that are not strict XHTML', async ({ page }) => {
-  const xhtml = (body: string) => strToU8(`<html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body>${body}</body></html>`);
+  const xhtml = (body: string) =>
+    strToU8(`<html xmlns="http://www.w3.org/1999/xhtml"><head><title/></head><body>${body}</body></html>`);
   const book = zipSync({
     'META-INF/container.xml': strToU8('<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>'),
-    'book.opf': strToU8('<package><manifest><item id="a" href="a.xhtml"/><item id="b" href="b.html"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>'),
+    'book.opf': strToU8(
+      '<package><manifest><item id="a" href="a.xhtml"/><item id="b" href="b.html"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>',
+    ),
     'a.xhtml': xhtml('<p>Strict page.</p>'),
     'b.html': strToU8('<html><body><p>Loose&nbsp;page.<br>With a break.<p>Second.</body></html>'),
   });
@@ -242,9 +272,13 @@ test('opens an EPUB, even with pages that are not strict XHTML', async ({ page }
 test('reads EPUB pages with self-closed tags that a browser would take as open', async ({ page }) => {
   const book = zipSync({
     'META-INF/container.xml': strToU8('<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>'),
-    'book.opf': strToU8('<package><manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>'),
+    'book.opf': strToU8(
+      '<package><manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>',
+    ),
     // "&nbsp;" isn't strict XHTML, so this page is read as HTML.
-    'a.xhtml': strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title/><script src="a.js"/></head><body><p>Hello&nbsp;there.</p></body></html>'),
+    'a.xhtml': strToU8(
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title/><script src="a.js"/></head><body><p>Hello&nbsp;there.</p></body></html>',
+    ),
   });
   await open(page, { ...textFile('book.epub', ''), buffer: Buffer.from(book) });
   await expect(parts(page)).toHaveText(['Hello there.']);
@@ -316,7 +350,10 @@ test('makes audio that plays and downloads', async ({ page }) => {
 
   const save = async (format: string) => {
     await page.getByLabel('File format').selectOption(format);
-    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download', exact: true }).click()]);
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: 'Download', exact: true }).click(),
+    ]);
     return { name: download.suggestedFilename(), data: await readFile(await download.path()) };
   };
   const wav = await save('wav');
@@ -368,7 +405,10 @@ test('explains when the voice crashes, and loads it again', async ({ page }) => 
 });
 
 test('has no accessibility problems that can be found automatically', async ({ page }) => {
-  const check = async () => expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => [v.id, v.nodes.map((n) => n.html)])).toEqual([]);
+  const check = async () =>
+    expect(
+      (await new AxeBuilder({ page }).analyze()).violations.map((v) => [v.id, v.nodes.map((n) => n.html)]),
+    ).toEqual([]);
   await check();
   await open(page, letter);
   await getVoice(page);
@@ -388,12 +428,19 @@ test('tells search engines and link previews what it is', async ({ page, request
 
   const image = await request.get(new URL((await meta('og:image'))!).pathname);
   const png = await image.body();
-  expect([png.readUInt32BE(16), png.readUInt32BE(20)].map(String)).toEqual([await meta('og:image:width'), await meta('og:image:height')]);
-  for (const href of await page.locator('link[rel*=icon]').evaluateAll((links) => links.map((l) => l.getAttribute('href')!))) {
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)].map(String)).toEqual([
+    await meta('og:image:width'),
+    await meta('og:image:height'),
+  ]);
+  for (const href of await page
+    .locator('link[rel*=icon]')
+    .evaluateAll((links) => links.map((l) => l.getAttribute('href')!))) {
     expect((await request.get(href)).status(), href).toBe(200);
   }
 
-  const data = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!) as { '@graph': { '@type': string }[] };
+  const data = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!) as {
+    '@graph': { '@type': string }[];
+  };
   expect(data['@graph'].map((thing) => thing['@type'])).toEqual(['WebSite', 'WebApplication']);
 
   const robots = await (await request.get('/robots.txt')).text();

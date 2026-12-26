@@ -3,7 +3,11 @@ import { extractDocument, UnsupportedFormatError } from '../src/lib/extract';
 import { acceptAttribute, detectFormat } from '../src/lib/extract/formats';
 import { decodeText, extractPlainText } from '../src/lib/extract/text';
 
-const file = (name: string, content = '', type = '') => ({ name, type, arrayBuffer: async () => new TextEncoder().encode(content).buffer });
+const file = (name: string, content = '', type = '') => ({
+  name,
+  type,
+  arrayBuffer: async () => new TextEncoder().encode(content).buffer,
+});
 
 describe('decodeText', () => {
   it.each([
@@ -42,7 +46,9 @@ describe('extractDocument', () => {
   });
 
   it('explains which formats are not ready yet', async () => {
-    await expect(extractDocument(file('photo.png'))).rejects.toThrow("Image files aren't supported yet. Try a .txt, .md, .pdf, .docx, .pptx, or .epub file.");
+    await expect(extractDocument(file('photo.png'))).rejects.toThrow(
+      "Image files aren't supported yet. Try a .txt, .md, .pdf, .docx, .pptx, or .epub file.",
+    );
     await expect(extractDocument(file('x.exe'))).rejects.toBeInstanceOf(UnsupportedFormatError);
   });
 });

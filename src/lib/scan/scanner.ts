@@ -22,13 +22,19 @@ export async function withScanner<T>(files: ScanFiles, use: (scanner: Scanner) =
     // It may be broken, so the next file gets a new one.
     if (err instanceof ScannerError && shared === current) {
       shared = undefined;
-      current.then((scanner) => scanner.dispose(), () => {});
+      current.then(
+        (scanner) => scanner.dispose(),
+        () => {},
+      );
     }
     throw err;
   } finally {
     if (--users === 0) {
       idle = setTimeout(() => {
-        void shared?.then((scanner) => scanner.dispose(), () => {});
+        void shared?.then(
+          (scanner) => scanner.dispose(),
+          () => {},
+        );
         shared = undefined;
       }, IDLE_MS);
     }
@@ -63,7 +69,11 @@ export class Scanner {
     this.worker.terminate();
   }
 
-  private ask(message: ToScanWorker, isAnswer: (msg: FromScanWorker) => boolean, transfer: Transferable[] = []): Promise<FromScanWorker> {
+  private ask(
+    message: ToScanWorker,
+    isAnswer: (msg: FromScanWorker) => boolean,
+    transfer: Transferable[] = [],
+  ): Promise<FromScanWorker> {
     return new Promise((resolve, reject) => {
       const done = new AbortController();
       const fail = (reason: string) => {
@@ -82,7 +92,9 @@ export class Scanner {
         },
         { signal: done.signal },
       );
-      this.worker.addEventListener('error', (e) => fail(e.message || 'the reader could not be started.'), { signal: done.signal });
+      this.worker.addEventListener('error', (e) => fail(e.message || 'the reader could not be started.'), {
+        signal: done.signal,
+      });
       this.worker.postMessage(message, transfer);
     });
   }

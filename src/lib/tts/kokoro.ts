@@ -30,7 +30,9 @@ export class KokoroEngine implements SpeechEngine {
     worker.addEventListener('error', (event) => {
       // It's handled here, so it isn't an error of the page too.
       event.preventDefault();
-      const error = new Error(`The speech model stopped working${event.message ? `: ${event.message}` : ''}. Load it again under Models.`);
+      const error = new Error(
+        `The speech model stopped working${event.message ? `: ${event.message}` : ''}. Load it again under Models.`,
+      );
       this.stop(error);
       onStop?.(error);
     });
@@ -117,7 +119,13 @@ export class KokoroEngine implements SpeechEngine {
           reject(e);
         },
       });
-      this.worker.postMessage({ type: 'speak', id, text, voiceId: options.voiceId, speed: options.speed } satisfies ToWorker);
+      this.worker.postMessage({
+        type: 'speak',
+        id,
+        text,
+        voiceId: options.voiceId,
+        speed: options.speed,
+      } satisfies ToWorker);
     });
   }
 }

@@ -77,7 +77,7 @@ const text = (buf: Uint8Array, f: Field) => fromUtf8.decode(buf.subarray(f.start
 function ints(buf: Uint8Array, f: Field): number[] {
   if (f.wire === 0) return [Number(BigInt.asIntN(64, readVarint(buf, f.start)[0]))];
   const out: number[] = [];
-  for (let p = f.start; p < f.end; ) {
+  for (let p = f.start; p < f.end;) {
     let v: bigint;
     [v, p] = readVarint(buf, p);
     out.push(Number(BigInt.asIntN(64, v)));
@@ -89,11 +89,23 @@ function ints(buf: Uint8Array, f: Field): number[] {
 const MODEL_GRAPH = 7;
 const GRAPH_NODE = 1;
 const GRAPH_INITIALIZER = 5;
-const NODE_INPUT = 1, NODE_OUTPUT = 2, NODE_NAME = 3, NODE_OP = 4, NODE_ATTRIBUTE = 5;
-const ATTR_NAME = 1, ATTR_I = 3, ATTR_INTS = 8, ATTR_TYPE = 20;
-const ATTR_TYPE_INT = 2, ATTR_TYPE_INTS = 7;
-const TENSOR_DIMS = 1, TENSOR_TYPE = 2, TENSOR_NAME = 8, TENSOR_RAW = 9;
-const FLOAT = 1, INT64 = 7;
+const NODE_INPUT = 1,
+  NODE_OUTPUT = 2,
+  NODE_NAME = 3,
+  NODE_OP = 4,
+  NODE_ATTRIBUTE = 5;
+const ATTR_NAME = 1,
+  ATTR_I = 3,
+  ATTR_INTS = 8,
+  ATTR_TYPE = 20;
+const ATTR_TYPE_INT = 2,
+  ATTR_TYPE_INTS = 7;
+const TENSOR_DIMS = 1,
+  TENSOR_TYPE = 2,
+  TENSOR_NAME = 8,
+  TENSOR_RAW = 9;
+const FLOAT = 1,
+  INT64 = 7;
 
 interface OnnxNode {
   name: string;
@@ -148,14 +160,21 @@ function concat(parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
-const lenField = (field: number, payload: Uint8Array) => concat([varint((field << 3) | 2), varint(payload.length), payload]);
+const lenField = (field: number, payload: Uint8Array) =>
+  concat([varint((field << 3) | 2), varint(payload.length), payload]);
 const intField = (field: number, n: number) => concat([varint(field << 3), varint(n)]);
 const strField = (field: number, s: string) => lenField(field, utf8.encode(s));
 
 const attrInt = (name: string, v: number) =>
-  lenField(NODE_ATTRIBUTE, concat([strField(ATTR_NAME, name), intField(ATTR_I, v), intField(ATTR_TYPE, ATTR_TYPE_INT)]));
+  lenField(
+    NODE_ATTRIBUTE,
+    concat([strField(ATTR_NAME, name), intField(ATTR_I, v), intField(ATTR_TYPE, ATTR_TYPE_INT)]),
+  );
 const attrInts = (name: string, vs: number[]) =>
-  lenField(NODE_ATTRIBUTE, concat([strField(ATTR_NAME, name), ...vs.map((v) => intField(ATTR_INTS, v)), intField(ATTR_TYPE, ATTR_TYPE_INTS)]));
+  lenField(
+    NODE_ATTRIBUTE,
+    concat([strField(ATTR_NAME, name), ...vs.map((v) => intField(ATTR_INTS, v)), intField(ATTR_TYPE, ATTR_TYPE_INTS)]),
+  );
 
 function node(op: string, name: string, inputs: string[], outputs: string[], attrs: Uint8Array[] = []): Uint8Array {
   return lenField(
@@ -190,7 +209,10 @@ const ISTFT = `${GEN}istft/stft/`;
 const PITCH_SIN = `${GEN}m_source/l_sin_gen/Sin`;
 
 /** The generator's ConvTranspose nodes and the shapes and attributes the rewrite assumes. */
-const CONV_TRANSPOSES: Record<string, { cin: number; cout: number; stride: number; kernel: number; pads: [number, number] }> = {
+const CONV_TRANSPOSES: Record<
+  string,
+  { cin: number; cout: number; stride: number; kernel: number; pads: [number, number] }
+> = {
   [`${GEN}ups.0/ConvTranspose`]: { cin: 512, cout: 256, stride: 10, kernel: 20, pads: [5, 5] },
   [`${GEN}ups.1/ConvTranspose`]: { cin: 256, cout: 128, stride: 6, kernel: 12, pads: [3, 3] },
   [`${ISTFT}ConvTranspose`]: { cin: 22, cout: 1, stride: 5, kernel: 20, pads: [0, 0] },
@@ -226,9 +248,14 @@ export function patchKokoroForWebGpu(model: Uint8Array): Uint8Array {
   };
   const scalar = (v: number) => i64(`patch/scalar_${v}`, [v], []);
   const range = (start: number, end: number) =>
-    i64(`patch/range_${start}_${end}`, Array.from({ length: end - start }, (_, i) => start + i));
+    i64(
+      `patch/range_${start}_${end}`,
+      Array.from({ length: end - start }, (_, i) => start + i),
+    );
 
-  let slices = 0, sins = 0, convs = 0;
+  let slices = 0,
+    sins = 0,
+    convs = 0;
   for (const f of fields(model, graph.start, graph.end)) {
     const raw = model.subarray(f.fieldStart, f.end);
     if (f.field !== GRAPH_NODE) {
@@ -257,7 +284,8 @@ export function patchKokoroForWebGpu(model: Uint8Array): Uint8Array {
           node('Shape', `${p}/shape`, [n.inputs[0]!], [`${p}/shape`]),
           node('Gather', `${p}/len`, [`${p}/shape`, scalar(2)], [`${p}/len`], [attrInt('axis', 0)]),
         );
-        if (p.endsWith('Slice_3')) parts.push(node('Range', `${p}/range`, [scalar(10), `${p}/len`, scalar(1)], [`${p}/idx`]));
+        if (p.endsWith('Slice_3'))
+          parts.push(node('Range', `${p}/range`, [scalar(10), `${p}/len`, scalar(1)], [`${p}/idx`]));
         else
           parts.push(
             node('Sub', `${p}/end`, [`${p}/len`, scalar(10)], [`${p}/end`]),
@@ -269,7 +297,8 @@ export function patchKokoroForWebGpu(model: Uint8Array): Uint8Array {
     } else if (n.op === 'Sin' && n.name === PITCH_SIN) {
       // r = x - k·2π with k = round(x / 2π); 2π split as C1 + C2 with C1 = 6.28125 exact in 8 bits,
       // so k·C1 is exact for k < 2^16 and the subtraction loses nothing.
-      const p = `${n.name}/wrap`, x = n.inputs[0]!;
+      const p = `${n.name}/wrap`,
+        x = n.inputs[0]!;
       const C1 = 6.28125;
       parts.push(
         node('Mul', `${p}/scaled`, [x, f32('wrap/inv_2pi', 1 / (2 * Math.PI))], [`${p}/scaled`]),
@@ -318,9 +347,13 @@ function polyphase(
   const a = n.attrs;
   const same = (x: number[] | undefined, y: number[]) => (x ?? []).join() === y.join();
   if (
-    !same(a.strides, [t.stride]) || !same(a.kernel_shape, [t.kernel]) || !same(a.pads, t.pads) ||
-    (a.group && !same(a.group, [1])) || (a.dilations && !same(a.dilations, [1])) ||
-    (a.output_padding && !same(a.output_padding, [0])) || t.kernel % t.stride
+    !same(a.strides, [t.stride]) ||
+    !same(a.kernel_shape, [t.kernel]) ||
+    !same(a.pads, t.pads) ||
+    (a.group && !same(a.group, [1])) ||
+    (a.dilations && !same(a.dilations, [1])) ||
+    (a.output_padding && !same(a.output_padding, [0])) ||
+    t.kernel % t.stride
   ) {
     throw new UnexpectedModelError(`${n.name} has unexpected attributes`);
   }
@@ -330,12 +363,34 @@ function polyphase(
   const p = `${n.name}/poly`;
   const out = [
     node('Reshape', `${p}/w4`, [w, i64(`${p}/w_shape`, [cin, cout, J, s])], [`${p}/w4`]),
-    node('Gather', `${p}/wflip`, [`${p}/w4`, i64(`${p}/flip`, Array.from({ length: J }, (_, i) => J - 1 - i))], [`${p}/wflip`], [attrInt('axis', 2)]),
+    node(
+      'Gather',
+      `${p}/wflip`,
+      [
+        `${p}/w4`,
+        i64(
+          `${p}/flip`,
+          Array.from({ length: J }, (_, i) => J - 1 - i),
+        ),
+      ],
+      [`${p}/wflip`],
+      [attrInt('axis', 2)],
+    ),
     node('Transpose', `${p}/wt`, [`${p}/wflip`], [`${p}/wt`], [attrInts('perm', [1, 3, 0, 2])]),
     node('Reshape', `${p}/v`, [`${p}/wt`, i64(`${p}/v_shape`, [cout * s, cin, J])], [`${p}/v`]),
-    node('Conv', `${p}/conv`, [x, `${p}/v`], [`${p}/conv`], [
-      attrInts('kernel_shape', [J]), attrInts('pads', [J - 1, J - 1]), attrInts('strides', [1]), attrInts('dilations', [1]), attrInt('group', 1),
-    ]),
+    node(
+      'Conv',
+      `${p}/conv`,
+      [x, `${p}/v`],
+      [`${p}/conv`],
+      [
+        attrInts('kernel_shape', [J]),
+        attrInts('pads', [J - 1, J - 1]),
+        attrInts('strides', [1]),
+        attrInts('dilations', [1]),
+        attrInt('group', 1),
+      ],
+    ),
     node('Reshape', `${p}/phases`, [`${p}/conv`, i64(`${p}/phase_shape`, [0, cout, s, -1])], [`${p}/phases`]),
     node('Transpose', `${p}/interleave`, [`${p}/phases`], [`${p}/interleave`], [attrInts('perm', [0, 1, 3, 2])]),
     node('Reshape', `${p}/full`, [`${p}/interleave`, i64(`${p}/out_shape`, [0, cout, -1])], [`${p}/full`]),

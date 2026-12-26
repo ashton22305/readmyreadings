@@ -185,7 +185,9 @@ export function startApp(): void {
       setReading(next);
       if (next.hasUnreadScans) {
         waitingForScans = file;
-        showError('Some pages are scans and are left out for now. They will be read as soon as “Scanned pages” under Models has downloaded.');
+        showError(
+          'Some pages are scans and are left out for now. They will be read as soon as “Scanned pages” under Models has downloaded.',
+        );
       }
     } catch (err) {
       if (signal.aborted) return;
@@ -201,7 +203,8 @@ export function startApp(): void {
     status.textContent = text;
     retry.hidden = !failed;
   };
-  const showScanModel = (text: string, failed = false) => showModelState(ui.scanModelStatus, ui.scanModelButton, text, failed);
+  const showScanModel = (text: string, failed = false) =>
+    showModelState(ui.scanModelStatus, ui.scanModelButton, text, failed);
 
   const downloadScanModel = async () => {
     showScanModel('Loading');
@@ -261,7 +264,6 @@ export function startApp(): void {
     markDropTarget(false);
     void loadFile(e.dataTransfer?.files[0]);
   });
-
 
   const showSpeed = () => {
     ui.speedOutput.textContent = `${speed().toFixed(1)}×`;
@@ -327,7 +329,8 @@ export function startApp(): void {
   // kokoro-patch.ts) is kept for later, but some GPUs give noise, so it's off for now.
   let loadingSpeech = false;
 
-  const showSpeechModel = (text: string, failed = false) => showModelState(ui.speechModelStatus, ui.speechModelButton, text, failed);
+  const showSpeechModel = (text: string, failed = false) =>
+    showModelState(ui.speechModelStatus, ui.speechModelButton, text, failed);
 
   const loadSpeechModel = async () => {
     if (loadingSpeech) return;
@@ -339,7 +342,8 @@ export function startApp(): void {
       const loaded = await KokoroEngine.load(
         device,
         (fraction) => {
-          if (fraction !== undefined) showSpeechModel(fraction < 1 ? `Loading ${Math.round(fraction * 100)}%` : 'Starting');
+          if (fraction !== undefined)
+            showSpeechModel(fraction < 1 ? `Loading ${Math.round(fraction * 100)}%` : 'Starting');
         },
         (error) => {
           setEngine(undefined);

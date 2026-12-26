@@ -9,7 +9,14 @@ import * as ort from 'onnxruntime-web';
 import { wasmThreads } from '../models/runtime';
 import type { Voice } from './engine';
 import { patchKokoroForWebGpu, UnexpectedModelError, usesWebGpu } from './kokoro-patch';
-import { isPlausibleAudio, KOKORO_DTYPE, KOKORO_MODEL_ID, KOKORO_REVISION, type FromWorker, type ToWorker } from './kokoro-protocol';
+import {
+  isPlausibleAudio,
+  KOKORO_DTYPE,
+  KOKORO_MODEL_ID,
+  KOKORO_REVISION,
+  type FromWorker,
+  type ToWorker,
+} from './kokoro-protocol';
 import { splitForSpeech } from './split';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -99,10 +106,11 @@ async function speak(id: number, text: string, voiceId: string, speed: number): 
   if (cancelled.has(id)) return;
   if (!loggedStats) {
     loggedStats = true;
-    for (const p of parts) if (p.length) {
-      logStats(p);
-      break;
-    }
+    for (const p of parts)
+      if (p.length) {
+        logStats(p);
+        break;
+      }
   }
   const samples = new Float32Array(parts.reduce((n, p) => n + p.length, 0));
   let offset = 0;

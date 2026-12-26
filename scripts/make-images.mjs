@@ -14,7 +14,9 @@ const sans = await base64('node_modules/@fontsource-variable/figtree/files/figtr
 const browser = await chromium.launch();
 const draw = async (width, height, html, omitBackground = false) => {
   const page = await browser.newPage({ viewport: { width, height } });
-  await page.setContent(`<style>*{margin:0;box-sizing:border-box}svg{display:block;width:100%;height:100%}</style>${html}`);
+  await page.setContent(
+    `<style>*{margin:0;box-sizing:border-box}svg{display:block;width:100%;height:100%}</style>${html}`,
+  );
   await page.evaluate(() => document.fonts.ready);
   const png = await page.screenshot({ omitBackground });
   await page.close();

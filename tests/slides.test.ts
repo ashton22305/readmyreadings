@@ -6,7 +6,8 @@ import { extractSlides } from '../src/lib/extract/slides';
 // Browsers have this built in; Node doesn't.
 beforeAll(() => Object.assign(globalThis, { DOMParser }));
 
-const zip = (files: Record<string, string>) => zipSync(Object.fromEntries(Object.entries(files).map(([n, t]) => [n, strToU8(t)])));
+const zip = (files: Record<string, string>) =>
+  zipSync(Object.fromEntries(Object.entries(files).map(([n, t]) => [n, strToU8(t)])));
 const texts = (file: Uint8Array) => extractSlides('a', file).segments.map((s) => s.text);
 
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -21,14 +22,21 @@ const pptx = (...slides: { body: string; show?: string; more?: Record<string, st
     '_rels/.rels': rels([['r1', 'officeDocument', 'ppt/presentation.xml']]),
     'ppt/presentation.xml': `<p:presentation ${NS}><p:sldIdLst>${slides.map((_, i) => `<p:sldId id="${256 + i}" r:id="s${i}"/>`).join('')}</p:sldIdLst></p:presentation>`,
     'ppt/_rels/presentation.xml.rels': rels(slides.map((_, i) => [`s${i}`, 'slide', `slides/${file(i)}`])),
-    ...Object.fromEntries(slides.map((s, i) => [`ppt/slides/${file(i)}`, `<p:sld ${NS}${s.show ? ` show="${s.show}"` : ''}><p:cSld><p:spTree>${s.body}</p:spTree></p:cSld></p:sld>`])),
+    ...Object.fromEntries(
+      slides.map((s, i) => [
+        `ppt/slides/${file(i)}`,
+        `<p:sld ${NS}${s.show ? ` show="${s.show}"` : ''}><p:cSld><p:spTree>${s.body}</p:spTree></p:cSld></p:sld>`,
+      ]),
+    ),
     ...Object.assign({}, ...slides.map((s) => s.more)),
   });
 };
 
 describe('PowerPoint', () => {
   it('reads the slides in order, leaving out hidden ones', () => {
-    expect(texts(pptx({ body: p('One') + p('') + p('One more') }, { body: p('Hidden'), show: '0' }, { body: p('Two') }))).toEqual(['One', 'One more', 'Two']);
+    expect(
+      texts(pptx({ body: p('One') + p('') + p('One more') }, { body: p('Hidden'), show: '0' }, { body: p('Two') })),
+    ).toEqual(['One', 'One more', 'Two']);
   });
 
   it('joins runs, and reads groups, tables and alternatives once', () => {

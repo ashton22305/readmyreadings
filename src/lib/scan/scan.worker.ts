@@ -35,7 +35,11 @@ self.addEventListener('message', async ({ data: msg }: MessageEvent<ToScanWorker
   if (msg.type === 'load') {
     try {
       const { find, read, settings } = msg.files;
-      models = { find: await start(find), read: await start(read), letters: parseLetters(new TextDecoder().decode(settings)) };
+      models = {
+        find: await start(find),
+        read: await start(read),
+        letters: parseLetters(new TextDecoder().decode(settings)),
+      };
       post({ type: 'ready' });
     } catch (err) {
       post({ type: 'load-error', message: explain(err) });

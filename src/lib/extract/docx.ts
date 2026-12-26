@@ -2,7 +2,8 @@ import { toReading, type Reading } from '../reading/types';
 import { attribute, child, childElements, isOldOrLocked, officeLinks, parseXml, unzip } from './zip';
 
 const DAMAGED = "This Word document can't be read. It may be damaged.";
-const OLD_OR_LOCKED = 'This Word document has a password or is in the old .doc format. Save it as a .docx without a password.';
+const OLD_OR_LOCKED =
+  'This Word document has a password or is in the old .doc format. Save it as a .docx without a password.';
 
 /** Parts of a document that aren't its visible text: deleted and moved-away text, and pronunciation guides. */
 const NOT_TEXT = new Set(['del', 'moveFrom', 'rt']);

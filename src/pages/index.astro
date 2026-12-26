@@ -6,13 +6,9 @@ import { OUTPUT_FORMATS } from '../lib/export/formats';
 import { SITE_DESCRIPTION, SITE_TITLE } from '../lib/site';
 import '@fontsource/young-serif/latin-400.css';
 import '@fontsource-variable/figtree/wght.css';
-
 ---
 
-<Layout
-  title={SITE_TITLE}
-  description={SITE_DESCRIPTION}
->
+<Layout title={SITE_TITLE} description={SITE_DESCRIPTION}>
   <header class="bg-forest-900 py-8 text-sage-100">
     <div class="wrap">
       <h1>ReadMyReadings</h1>
@@ -24,29 +20,32 @@ import '@fontsource-variable/figtree/wght.css';
       <div class="wrap space-y-3">
         <h2 id="models-heading">Models</h2>
         <ul class="border-b">
-          {
-            MODEL_CATALOG.map((model) => (
-              <li class="flex flex-wrap items-center justify-between gap-2 border-t py-3">
-                <span>
-                  <span id={`${model.id}-name`}>{model.name}</span>
-                  <span class="text-sm text-forest-600" data-model-size={model.id}> · {model.sizeMB} MB</span>
+          {MODEL_CATALOG.map((model) => (
+            <li class="flex flex-wrap items-center justify-between gap-2 border-t py-3">
+              <span>
+                <span id={`${model.id}-name`}>{model.name}</span>
+                <span class="text-sm text-forest-600" data-model-size={model.id}>
+                  {' '}
+                  · {model.sizeMB} MB
                 </span>
-                {/* Both models load as the page opens. The button only shows if loading fails. */}
-                <span class="flex items-center gap-3">
-                  <span id={`${model.id}-status`} class="text-sm text-forest-600" data-model-status={model.id}>Loading</span>
-                  <button
-                    id={`${model.id}-button`}
-                    type="button"
-                    data-model-id={model.id}
-                    aria-labelledby={`${model.id}-button ${model.id}-name`}
-                    hidden
-                  >
-                    Try again
-                  </button>
+              </span>
+              {/* Both models load as the page opens. The button only shows if loading fails. */}
+              <span class="flex items-center gap-3">
+                <span id={`${model.id}-status`} class="text-sm text-forest-600" data-model-status={model.id}>
+                  Loading
                 </span>
-              </li>
-            ))
-          }
+                <button
+                  id={`${model.id}-button`}
+                  type="button"
+                  data-model-id={model.id}
+                  aria-labelledby={`${model.id}-button ${model.id}-name`}
+                  hidden
+                >
+                  Try again
+                </button>
+              </span>
+            </li>
+          ))}
         </ul>
       </div>
     </section>
@@ -55,14 +54,22 @@ import '@fontsource-variable/figtree/wght.css';
       <div class="wrap space-y-4">
         <h2 id="file-heading">File</h2>
         <div id="file-picker">
-          <input id="file-input" type="file" accept={acceptAttribute()} aria-labelledby="drop-zone" class="peer sr-only" />
+          <input
+            id="file-input"
+            type="file"
+            accept={acceptAttribute()}
+            aria-labelledby="drop-zone"
+            class="peer sr-only"
+          />
           <label
             id="drop-zone"
             for="file-input"
             class="flex cursor-pointer flex-col items-center gap-1 rounded-xl border-[1.5px] border-dashed border-sage-400 px-6 py-14 text-center transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-plum-700 hover:border-forest-600 data-[over]:border-plum-700 data-[over]:bg-sage-50"
           >
             <span class="font-display text-2xl">Drop a reading here</span>
-            <span class="text-forest-600">or <span class="text-plum-700 underline">choose a file</span></span>
+            <span class="text-forest-600">
+              or <span class="text-plum-700 underline">choose a file</span>
+            </span>
           </label>
         </div>
 
@@ -71,10 +78,18 @@ import '@fontsource-variable/figtree/wght.css';
           <div class="flex items-center justify-between gap-4 border-b px-7 py-4">
             <div class="min-w-0">
               <h3 id="file-name" class="break-words"></h3>
-              <p id="nothing-to-read" class="text-sm text-forest-600" hidden>Nothing here to read aloud.</p>
+              <p id="nothing-to-read" class="text-sm text-forest-600" hidden>
+                Nothing here to read aloud.
+              </p>
             </div>
             <div class="flex shrink-0 gap-2">
-              <button id="replace-button" class="btn-icon" type="button" aria-label="Choose another file" title="Choose another file">
+              <button
+                id="replace-button"
+                class="btn-icon"
+                type="button"
+                aria-label="Choose another file"
+                title="Choose another file"
+              >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M3 18V6a1 1 0 0 1 1-1h5l2 3h7a1 1 0 0 1 1 1v2" />
                   <path d="M3 18.5 6 11h15.5l-3 8H3.5a.5.5 0 0 1-.5-.5Z" />
@@ -87,7 +102,11 @@ import '@fontsource-variable/figtree/wght.css';
               </button>
             </div>
           </div>
-          <ol id="preview-segments" class="preview max-h-[60vh] space-y-3 overflow-y-auto px-7 py-6" aria-labelledby="file-name"></ol>
+          <ol
+            id="preview-segments"
+            class="preview max-h-[60vh] space-y-3 overflow-y-auto px-7 py-6"
+            aria-labelledby="file-name"
+          ></ol>
         </div>
 
         <div id="file-progress" class="flex items-center gap-4" hidden>
@@ -95,7 +114,9 @@ import '@fontsource-variable/figtree/wght.css';
             <span id="file-progress-text" class="block text-sm text-forest-600"></span>
             <progress id="file-progress-bar" class="block w-full" value="0"></progress>
           </label>
-          <button id="file-cancel-button" type="button">Cancel</button>
+          <button id="file-cancel-button" type="button">
+            Cancel
+          </button>
         </div>
         <div id="error" role="alert" class="note border-danger text-danger" hidden></div>
       </div>
@@ -110,16 +131,27 @@ import '@fontsource-variable/figtree/wght.css';
             <label class="space-y-1">
               <span class="block text-sm text-forest-600">Voice</span>
               {/* Disabled until a speech model is ready. */}
-              <select id="voice-select" name="voice" disabled><option>No voice downloaded</option></select>
+              <select id="voice-select" name="voice" disabled>
+                <option>No voice downloaded</option>
+              </select>
             </label>
             <label for="speed-input" class="min-w-48 flex-1 space-y-1">
-              <span class="block text-sm text-forest-600">Speed <output id="speed-output" for="speed-input">1.0×</output></span>
+              <span class="block text-sm text-forest-600">
+                Speed{' '}
+                <output id="speed-output" for="speed-input">
+                  1.0×
+                </output>
+              </span>
               <input id="speed-input" name="speed" type="range" min="0.5" max="2" step="0.1" value="1" class="w-full" />
             </label>
           </div>
           <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <button id="generate-button" class="btn-primary" type="submit" disabled>Create audio</button>
-            <button id="cancel-button" type="button" hidden>Cancel</button>
+            <button id="generate-button" class="btn-primary" type="submit" disabled>
+              Create audio
+            </button>
+            <button id="cancel-button" type="button" hidden>
+              Cancel
+            </button>
             <p id="audio-length" class="text-forest-600" hidden></p>
           </div>
         </form>
@@ -133,15 +165,13 @@ import '@fontsource-variable/figtree/wght.css';
           <audio id="audio-player" controls preload="metadata" class="w-full"></audio>
           <div class="flex flex-wrap items-center gap-2">
             <select id="format-select" aria-label="File format">
-              {
-                OUTPUT_FORMATS.map((f) => (
-                  <option value={f.id}>
-                    {f.label}
-                  </option>
-                ))
-              }
+              {OUTPUT_FORMATS.map((f) => (
+                <option value={f.id}>{f.label}</option>
+              ))}
             </select>
-            <button id="download-button" class="btn-primary" type="button">Download</button>
+            <button id="download-button" class="btn-primary" type="button">
+              Download
+            </button>
           </div>
         </div>
       </div>
@@ -150,7 +180,9 @@ import '@fontsource-variable/figtree/wght.css';
 
   <footer class="bg-forest-900 py-6 text-sm text-sage-100">
     <div class="wrap">
-      <a href="https://github.com/ashton22305/readmyreadings" class="text-sage-100">Source on GitHub</a>
+      <a href="https://github.com/ashton22305/readmyreadings" class="text-sage-100">
+        Source on GitHub
+      </a>
     </div>
   </footer>
 </Layout>

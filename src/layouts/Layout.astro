@@ -38,24 +38,31 @@ const image = new URL(PREVIEW_IMAGE.path, site).href;
     <meta property="og:image:alt" content={PREVIEW_IMAGE.alt} />
     {/* X uses the og: tags for everything else. */}
     <meta name="twitter:card" content="summary_large_image" />
-    <script is:inline type="application/ld+json" set:html={JSON.stringify(structuredData(site)).replaceAll('<', '\\u003c')} />
+    <script
+      is:inline
+      type="application/ld+json"
+      set:html={JSON.stringify(structuredData(site)).replaceAll('<', '\\u003c')}
+    />
     <script is:inline>
       // Turn on cross-origin isolation (for multithreaded speech) with a service
       // worker, then reload once so the page itself is served with its headers.
       (function () {
         if (self.crossOriginIsolated || !self.isSecureContext || !('serviceWorker' in navigator)) return;
         var key = 'coi-reloaded';
-        navigator.serviceWorker.register('/coi-serviceworker.js').then(function () {
-          // Reload at most once per tab, so a browser without isolation support doesn't loop.
-          // Already served through the worker but still not isolated: reloading won't help.
-          if (navigator.serviceWorker.controller || sessionStorage.getItem(key)) return;
-          return navigator.serviceWorker.ready.then(function () {
-            sessionStorage.setItem(key, '1');
-            location.reload();
+        navigator.serviceWorker
+          .register('/coi-serviceworker.js')
+          .then(function () {
+            // Reload at most once per tab, so a browser without isolation support doesn't loop.
+            // Already served through the worker but still not isolated: reloading won't help.
+            if (navigator.serviceWorker.controller || sessionStorage.getItem(key)) return;
+            return navigator.serviceWorker.ready.then(function () {
+              sessionStorage.setItem(key, '1');
+              location.reload();
+            });
+          })
+          .catch(function (err) {
+            console.warn('Multithreading is off: the service worker could not be registered.', err);
           });
-        }).catch(function (err) {
-          console.warn('Multithreading is off: the service worker could not be registered.', err);
-        });
       })();
     </script>
   </head>

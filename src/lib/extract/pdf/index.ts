@@ -15,7 +15,11 @@ import type { TextItem } from './lines';
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 /** pdf.js asks for its picture decoders by name. They're loaded only when a page needs one, as scans often do. */
-const DECODERS: Record<string, string> = { 'jbig2.wasm': jbig2Url, 'openjpeg.wasm': openjpegUrl, 'qcms_bg.wasm': qcmsUrl };
+const DECODERS: Record<string, string> = {
+  'jbig2.wasm': jbig2Url,
+  'openjpeg.wasm': openjpegUrl,
+  'qcms_bg.wasm': qcmsUrl,
+};
 class BinaryDataFactory {
   async fetch({ filename }: { filename: string }): Promise<Uint8Array> {
     const url = DECODERS[filename];
@@ -77,7 +81,8 @@ export async function extractPdf(fileName: string, data: ArrayBuffer, options: E
     options.signal?.throwIfAborted();
     if (cause instanceof ScanNeededError || cause instanceof NoTextError || cause instanceof ScannerError) throw cause;
     const name = cause instanceof Error ? cause.name : '';
-    if (name === 'PasswordException') throw new Error('This PDF has a password. Save a copy without one to open it here.', { cause });
+    if (name === 'PasswordException')
+      throw new Error('This PDF has a password. Save a copy without one to open it here.', { cause });
     throw new Error("This PDF can't be read. It may be damaged.", { cause });
   } finally {
     options.signal?.removeEventListener('abort', stop);
@@ -102,7 +107,11 @@ async function withPage<T>(pdf: PDFDocumentProxy, number: number, use: (page: PD
 async function hasPicture(page: PDFPageProxy): Promise<boolean> {
   const { fnArray } = await page.getOperatorList();
   const { paintImageXObject, paintImageMaskXObject, paintInlineImageXObject, paintImageMaskXObjectGroup } = pdfjs.OPS;
-  return fnArray.some((op) => [paintImageXObject, paintImageMaskXObject, paintInlineImageXObject, paintImageMaskXObjectGroup].includes(op as never));
+  return fnArray.some((op) =>
+    [paintImageXObject, paintImageMaskXObject, paintInlineImageXObject, paintImageMaskXObjectGroup].includes(
+      op as never,
+    ),
+  );
 }
 
 async function draw(page: PDFPageProxy): Promise<{ image: ImageBitmap; scale: number }> {

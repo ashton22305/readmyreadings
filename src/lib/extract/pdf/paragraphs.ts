@@ -26,7 +26,8 @@ export function measureLeading(columns: Line[][]): Map<number, number> {
 export function groupParagraphs(lines: Line[], leading: Map<number, number>, bodySize: number): string[] {
   const leadingOf = (line: Line) => leading.get(roundSize(line.size)) ?? line.size * 1.25;
   const close = (a: Line, b: Line) =>
-    Math.abs(a.size - b.size) <= Math.max(a.size, b.size) * 0.07 && b.y - a.y < Math.max(leadingOf(a), leadingOf(b)) + a.size * 0.25;
+    Math.abs(a.size - b.size) <= Math.max(a.size, b.size) * 0.07 &&
+    b.y - a.y < Math.max(leadingOf(a), leadingOf(b)) + a.size * 0.25;
 
   /** The lines around this one that are set together with it. */
   const around = (index: number, reach: number) => {
