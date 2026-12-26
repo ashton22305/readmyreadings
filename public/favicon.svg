@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><text x="16" y="24" font-size="22" text-anchor="middle" font-family="sans-serif">R</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#203a2a"/>
+  <!-- An open book, with sound coming out of it. -->
+  <path fill="#f1f5ee" d="M8 34c8-2 17 0 23 4v18c-6-4-15-6-23-4zM56 34c-8-2-17 0-23 4v18c6-4 15-6 23-4z"/>
+  <g fill="none" stroke="#d6c3d9" stroke-width="4.5" stroke-linecap="round">
+    <path d="M32 9v20M24 14v11M40 14v11M16 18v4M48 18v4"/>
+  </g>
+</svg>
