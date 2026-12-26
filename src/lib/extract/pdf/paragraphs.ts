@@ -1,4 +1,5 @@
 import { must } from '../../must';
+import { isContentsEntry } from './words';
 import { mostCommon, roundSize, tally, type Line } from './lines';
 
 /** Marks that start an item in a list. */
@@ -27,7 +28,7 @@ export function measureLeading(columns: Line[][]): Map<number, number> {
  * Group a column's lines into paragraphs, going only by how they're set on the page: the space between
  * them, the size of the text, indents, and lines that end early. What the words say plays no part.
  */
-export function groupParagraphs(lines: Line[], leading: Map<number, number>, bodySize: number): string[] {
+export function groupParagraphs(lines: Line[], leading: Map<number, number>, bodySize: number): Line[][] {
   const leadingOf = (line: Line) => leading.get(roundSize(line.size)) ?? line.size * 1.25;
   const close = (a: Line, b: Line) =>
     Math.abs(a.size - b.size) <= Math.max(a.size, b.size) * 0.07 &&
@@ -64,7 +65,7 @@ export function groupParagraphs(lines: Line[], leading: Map<number, number>, bod
     const line = lineAt(index);
     const above = lineAt(index - 1);
     if (!close(above, line)) return true;
-    if (BULLET.test(line.text)) return true;
+    if (BULLET.test(line.text) || isContentsEntry(above.text)) return true;
     // Headings are often broken by hand, so only space or a change of size ends one.
     if (line.size > bodySize * 1.15) return false;
     if (endsEarly(index - 1)) return true;
@@ -80,5 +81,5 @@ export function groupParagraphs(lines: Line[], leading: Map<number, number>, bod
     if (!group || startsParagraph(group, i)) groups.push([line]);
     else group.push(line);
   });
-  return groups.map((group) => group.map((line) => line.text).join(' '));
+  return groups;
 }

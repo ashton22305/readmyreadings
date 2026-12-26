@@ -58,6 +58,15 @@ describe('extractEpub', () => {
     ).toEqual(['Shown', '漢']);
   });
 
+  it('leaves out page numbers, notes and the markers that point to them', () => {
+    expect(
+      read(
+        '<p xmlns:epub="http://www.idpf.org/2007/ops">Before<span epub:type="pagebreak">12</span> it<a epub:type="noteref" href="#n1">1</a> was<sup><a href="n.xhtml#n2">[2]</a></sup> so<a href="#n3"><sup>*</sup></a>, see <a href="#c4">4</a> and x<sup>2</sup>.</p>' +
+          '<aside role="doc-footnote"><p>A note.</p></aside>',
+      ),
+    ).toEqual(['Before it was so, see 4 and x2.']);
+  });
+
   it('does not read pictures listed as pages', () => {
     const opf =
       '<package><manifest><item id="i" href="a.jpg" media-type="image/jpeg"/><item id="p" href="p.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="i"/><itemref idref="p"/></spine></package>';

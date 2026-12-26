@@ -4,7 +4,7 @@ export interface ReadingSegment {
   text: string;
 }
 
-/** An open file: its text as written, in order. Extractors make these, whatever the file type. */
+/** An open file: its text, in order. Extractors make these, whatever the file type. */
 export interface Reading {
   fileName: string;
   segments: ReadingSegment[];
@@ -14,5 +14,7 @@ export interface Reading {
 
 /** A reading made of these paragraphs, leaving out empty ones. */
 export function toReading(fileName: string, paragraphs: string[]): Reading {
-  return { fileName, segments: paragraphs.filter(Boolean).map((text, i) => ({ id: `s${i + 1}`, text })) };
+  // Soft hyphens only show where a word may be split.
+  const texts = paragraphs.map((text) => text.replaceAll('\u00AD', '')).filter(Boolean);
+  return { fileName, segments: texts.map((text, i) => ({ id: `s${i + 1}`, text })) };
 }

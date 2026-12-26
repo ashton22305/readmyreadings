@@ -46,6 +46,13 @@ describe('PowerPoint', () => {
       `<mc:AlternateContent><mc:Choice>${p('new')}</mc:Choice><mc:Fallback>${p('old')}</mc:Fallback></mc:AlternateContent>`;
     expect(texts(pptx({ body }))).toEqual(['a bc', '1', '2', 'new']);
   });
+
+  it('leaves out the footer, slide number and date', () => {
+    const shape = (type: string, text: string) =>
+      `<p:sp><p:nvSpPr><p:nvPr><p:ph type="${type}"/></p:nvPr></p:nvSpPr><p:txBody>${p(text)}</p:txBody></p:sp>`;
+    const body = shape('title', 'Title') + shape('ftr', 'Footer') + shape('sldNum', '3') + shape('dt', 'Today');
+    expect(texts(pptx({ body }))).toEqual(['Title']);
+  });
 });
 
 describe('SmartArt', () => {
@@ -88,7 +95,7 @@ describe('OpenDocument', () => {
       texts(
         odp(
           '<draw:page draw:style-name="dp1"><draw:frame><text:p>A<text:s text:c="2"/><text:span>b</text:span><text:line-break/>c</text:p><text:list><text:list-item><text:p>item</text:p></text:list-item></text:list></draw:frame><presentation:notes><text:p>note</text:p></presentation:notes></draw:page>' +
-            '<draw:page draw:style-name="dp2"><text:p>hidden</text:p></draw:page><draw:page><text:p>Last</text:p></draw:page>',
+            '<draw:page draw:style-name="dp2"><text:p>hidden</text:p></draw:page><draw:page><text:p>Last</text:p><draw:frame presentation:class="footer"><text:p>Footer</text:p></draw:frame></draw:page>',
         ),
       ),
     ).toEqual(['A b c', 'item', 'Last']);
