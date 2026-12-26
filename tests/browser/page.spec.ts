@@ -377,6 +377,30 @@ test('has no accessibility problems that can be found automatically', async ({ p
   await check();
 });
 
+test('tells search engines and link previews what it is', async ({ page, request }) => {
+  const meta = (name: string) => page.locator(`meta[name="${name}"], meta[property="${name}"]`).getAttribute('content');
+  // Search results cut longer ones short.
+  expect((await page.title()).length).toBeLessThanOrEqual(60);
+  expect((await meta('description'))!.length).toBeLessThanOrEqual(160);
+  expect(await meta('og:title')).toBe(await page.title());
+  expect(await meta('og:url')).toBe(await page.locator('link[rel=canonical]').getAttribute('href'));
+  expect(await meta('twitter:card')).toBe('summary_large_image');
+
+  const image = await request.get(new URL((await meta('og:image'))!).pathname);
+  const png = await image.body();
+  expect([png.readUInt32BE(16), png.readUInt32BE(20)].map(String)).toEqual([await meta('og:image:width'), await meta('og:image:height')]);
+  for (const href of await page.locator('link[rel*=icon]').evaluateAll((links) => links.map((l) => l.getAttribute('href')!))) {
+    expect((await request.get(href)).status(), href).toBe(200);
+  }
+
+  const data = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!) as { '@graph': { '@type': string }[] };
+  expect(data['@graph'].map((thing) => thing['@type'])).toEqual(['WebSite', 'WebApplication']);
+
+  const robots = await (await request.get('/robots.txt')).text();
+  const sitemap = /^Sitemap: (.*)$/m.exec(robots)![1]!;
+  expect(await (await request.get(new URL(sitemap).pathname)).text()).toContain(`<loc>${await meta('og:url')}</loc>`);
+});
+
 test('fits a phone screen', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 700 });
   await open(page, textFile(`${'a-long-file-name-'.repeat(5)}.txt`, 'word '.repeat(100)));
