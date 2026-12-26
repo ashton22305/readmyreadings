@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Page } from '@playwright/test';
 import { strToU8, zipSync } from 'fflate';
@@ -224,6 +224,19 @@ for (const format of READY) {
     });
   }
 }
+
+/** Real files, with the text each should give (see tests/samples). Node's XML reader isn't the browser's, so check here too. */
+const samples = new URL('../samples/', import.meta.url);
+test('reads real files the same as the unit tests do', async ({ page }) => {
+  for (const expected of await readdir(new URL('expected/', samples))) {
+    const name = expected.replace(/\.txt$/, '');
+    const buffer = await readFile(new URL(`files/${name}`, samples));
+    await open(page, { name, mimeType: '', buffer });
+    await expect(page.locator('#file-name')).toHaveText(name);
+    const text = `${(await parts(page).allTextContents()).join('\n\n')}\n`;
+    expect(text, name).toBe(await readFile(new URL(`expected/${expected}`, samples), 'utf8'));
+  }
+});
 
 test('shows progress while a file opens', async ({ page }) => {
   // Make reading the file take a moment, as a large one does.

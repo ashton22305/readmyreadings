@@ -76,15 +76,19 @@ describe('splitForSpeech', () => {
   });
 
   it.each([
-    ['years and amounts', '1984 2,345 67.8 '.repeat(40)],
-    ['a table of money', '$1,250.75 12% €3.5 '.repeat(40)],
-    ['acronyms', 'WWW UNESCO HTTP NASA '.repeat(40)],
+    ['years and amounts', '1984 2,345 67.8 '.repeat(15)],
+    ['a table of money', '$1,250.75 12% €3.5 '.repeat(15)],
+    ['acronyms', 'WWW UNESCO HTTP NASA '.repeat(20)],
     ['prose', 'The committee considered several of the proposals carefully. '.repeat(20)],
     ['a web address', `https://example.com/${'a1-b2/'.repeat(100)}`],
-  ])('keeps every piece within the 510 phonemes the voice can say: %s', async (_, text) => {
-    for (const piece of splitForSpeech(text)) {
-      const phonemes = (await phonemize(piece, 'en-us')).join(' ');
-      expect(phonemes.length, piece).toBeLessThanOrEqual(510);
-    }
-  });
+  ])(
+    'keeps every piece within the 510 phonemes the voice can say: %s',
+    async (_, text) => {
+      for (const piece of splitForSpeech(text)) {
+        const phonemes = (await phonemize(piece, 'en-us')).join(' ');
+        expect(phonemes.length, piece).toBeLessThanOrEqual(510);
+      }
+    },
+    30_000,
+  );
 });

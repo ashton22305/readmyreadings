@@ -9,3 +9,5 @@ eslint-report.json
 package-lock.json
 tests/fixtures/
 public/*.png
+tests/samples/files/
+tests/samples/expected/

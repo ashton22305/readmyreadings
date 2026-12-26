@@ -1,0 +1,35 @@
+Test superscript/subscript in string cells: Test superscript/subscript:
+
+Article 51 says water is H2O
+
+Test style superscript/subscript:
+
+Article 183 says oxygen is in article 502 Test superscript/subscript at start:
+
+345 is the article for boron
+
+932 is the article for hydrogen
+
+Test superscript/subscript at end:
+
+The article for bronze is 3812
+
+Article 7 says oxygen is O2
+
+Test superscript/subscript at start and end:
+
+36 is the article for silver whereas gold is article 124 37 is the article for silver whereas gold is article 134 Test superscript/subscript with inner whitespace: Article 51 2 says more about water
+
+Article 73 5 says more about oxygen
+
+Test superscript/subscript with escapable characters: Article 51<5> says more about water
+
+Article 73<8> says more about oxygen
+
+Test superscript/subscript next to each other: Article 7219 says more about oxygen
+
+Test superscript/subscript in number cells: Test superscript/subscript number:
+
+805
+
+219
