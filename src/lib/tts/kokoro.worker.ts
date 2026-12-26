@@ -90,7 +90,8 @@ async function speak(id: number, text: string, voiceId: string, speed: number): 
   if (!tts) throw new Error('The speech model is not loaded.');
   const parts: Float32Array[] = [];
   for (const piece of splitForSpeech(text)) {
-    // A cancel message can arrive while the previous piece was being spoken.
+    // A cancel message can arrive while the previous piece was being spoken. It's only seen once this lets go of the thread.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     if (cancelled.has(id)) return;
     const audio = await tts.generate(piece, { voice: voiceId as keyof KokoroTTS['voices'], speed });
     parts.push(audio.audio);

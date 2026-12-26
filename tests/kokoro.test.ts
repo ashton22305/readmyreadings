@@ -71,6 +71,18 @@ describe('KokoroEngine', () => {
     expect(FakeWorker.last.terminated).toBe(true);
   });
 
+  it('fails waiting and later requests when the worker crashes', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    const crashes: Error[] = [];
+    const engine = await KokoroEngine.load('wasm', undefined, (error) => crashes.push(error));
+    const speaking = engine.synthesize('Text.', { voiceId: 'af_heart', speed: 1 });
+    FakeWorker.last.dispatchEvent(Object.assign(new Event('error'), { message: 'Out of memory' }));
+    await expect(speaking).rejects.toThrow('stopped working: Out of memory');
+    await expect(engine.synthesize('More.', { voiceId: 'af_heart', speed: 1 })).rejects.toThrow('stopped working');
+    expect(crashes).toHaveLength(1);
+    expect(FakeWorker.last.terminated).toBe(true);
+  });
+
   it('reports a model that fails to load and stops the worker', async () => {
     class FailingWorker extends FakeWorker {
       postMessage(msg: ToWorker) {

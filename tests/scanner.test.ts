@@ -119,6 +119,20 @@ describe('Scanner', () => {
     await expect(reading).rejects.toThrow('The scanned pages could not be read: bad page');
   });
 
+  it("doesn't fail a page because of another page's error", async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    const { result, worker } = startScanner();
+    worker.reply({ type: 'ready' });
+    const scanner = await result;
+    const first = scanner.read(image());
+    const second = scanner.read(image());
+
+    worker.reply({ type: 'page-error', id: 1, message: 'bad page' });
+    worker.reply({ type: 'page', id: 2, lines: [] });
+    await expect(first).rejects.toThrow('bad page');
+    await expect(second).resolves.toEqual([]);
+  });
+
   it('reports worker errors, including the fallback message', async () => {
     vi.stubGlobal('Worker', FakeWorker);
     const { result, worker } = startScanner();

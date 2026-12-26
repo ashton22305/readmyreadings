@@ -25,7 +25,7 @@ const captionAudio: GeneratedAudio = {
 };
 
 const captionVtt =
-  'WEBVTT\n\n1\n01:01:01.234 --> 01:01:01.235\none -> two -> three\n\n' + '2\n00:01:00.000 --> 00:01:00.000\nnext\n';
+  'WEBVTT\n\n1\n01:01:01.234 --> 01:01:01.235\none --&gt; two --&gt; three\n\n' + '2\n00:01:00.000 --> 00:01:00.000\nnext\n';
 
 describe('estimateSeconds', () => {
   it('reads 155 words a minute at normal speed', () => {

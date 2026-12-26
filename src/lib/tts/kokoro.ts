@@ -17,13 +17,23 @@ export class KokoroEngine implements SpeechEngine {
   name = 'Kokoro';
   sampleRate = KOKORO_SAMPLE_RATE;
 
+  private stopped: Error | undefined;
   private nextId = 1;
   private pending = new Map<number, { resolve: (s: Float32Array) => void; reject: (e: Error) => void }>();
 
   private constructor(
     private worker: Worker,
     private voiceList: Voice[],
+    onStop?: (error: Error) => void,
   ) {
+    // Such as running out of memory. Nothing more will be answered, so don't leave requests waiting.
+    worker.addEventListener('error', (event) => {
+      // It's handled here, so it isn't an error of the page too.
+      event.preventDefault();
+      const error = new Error(`The speech model stopped working${event.message ? `: ${event.message}` : ''}. Load it again under Models.`);
+      this.stop(error);
+      onStop?.(error);
+    });
     worker.addEventListener('message', (event: MessageEvent<FromWorker>) => {
       const msg = event.data;
       if (msg.type !== 'audio' && msg.type !== 'speak-error') return;
@@ -35,8 +45,15 @@ export class KokoroEngine implements SpeechEngine {
     });
   }
 
-  /** Start the worker and load the model, reporting the download as a fraction from 0 to 1. */
-  static load(device: Device, onProgress?: (fraction: number | undefined) => void): Promise<KokoroEngine> {
+  /**
+   * Start the worker and load the model, reporting the download as a fraction from 0 to 1.
+   * `onStop` is called if the model crashes later on; the engine can't be used after that.
+   */
+  static load(
+    device: Device,
+    onProgress?: (fraction: number | undefined) => void,
+    onStop?: (error: Error) => void,
+  ): Promise<KokoroEngine> {
     const worker = new Worker(new URL('./kokoro.worker.ts', import.meta.url), { type: 'module' });
     const tracker = new DownloadTracker();
     return new Promise((resolve, reject) => {
@@ -49,22 +66,29 @@ export class KokoroEngine implements SpeechEngine {
         if (msg.type === 'progress') onProgress?.(tracker.update(msg.progress));
         else if (msg.type === 'ready') {
           worker.removeEventListener('message', onMessage);
-          resolve(new KokoroEngine(worker, msg.voices));
+          worker.removeEventListener('error', onError);
+          resolve(new KokoroEngine(worker, msg.voices, onStop));
         } else if (msg.type === 'load-error') {
           if (msg.badOutput) fail(msg.message, true);
           else fail(`The speech model could not be loaded: ${msg.message}`);
         }
       };
+      const onError = (e: ErrorEvent) => fail(e.message || 'The speech model could not be started.');
       worker.addEventListener('message', onMessage);
-      worker.addEventListener('error', (e) => fail(e.message || 'The speech model could not be started.'));
+      worker.addEventListener('error', onError);
       worker.postMessage({ type: 'load', device } satisfies ToWorker);
     });
   }
 
   /** Stop the worker and free the model's memory. Requests still waiting fail. */
   dispose(): void {
+    this.stop(new Error('The speech model was stopped.'));
+  }
+
+  private stop(error: Error): void {
+    this.stopped = error;
     this.worker.terminate();
-    for (const request of this.pending.values()) request.reject(new Error('The speech model was stopped.'));
+    for (const request of this.pending.values()) request.reject(error);
     this.pending.clear();
   }
 
@@ -74,6 +98,7 @@ export class KokoroEngine implements SpeechEngine {
 
   synthesize(text: string, options: SpeechOptions, signal?: AbortSignal): Promise<Float32Array> {
     signal?.throwIfAborted();
+    if (this.stopped) return Promise.reject(this.stopped);
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const onAbort = () => {

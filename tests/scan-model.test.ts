@@ -3,7 +3,8 @@ import { loadScanModel } from '../src/lib/scan/model';
 
 type ModelName = 'find' | 'read' | 'settings';
 
-const TOTAL_SIZE = 1_780_590 + 4_462_639 + 55_571;
+const MODEL_SIZES = { find: 1_780_590, read: 4_462_639, settings: 55_571 };
+const TOTAL_SIZE = MODEL_SIZES.find + MODEL_SIZES.read + MODEL_SIZES.settings;
 const encoder = new TextEncoder();
 const encode = (value: string) => encoder.encode(value);
 
@@ -164,7 +165,7 @@ describe('loadScanModel', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('reports cumulative downloaded-byte progress and caps it at one', async () => {
+  it('reports cumulative progress, counting cached files, and caps it at one', async () => {
     useCache({ find: 'cached find', settings: 'cached settings' });
     const largeChunk = new Uint8Array(TOTAL_SIZE);
     const fetchMock = downloadMock({ read: [encode('abc'), largeChunk] });
@@ -177,7 +178,12 @@ describe('loadScanModel', () => {
     expectBytes(files.settings, encode('cached settings'));
     expect(files.read.byteLength).toBe(TOTAL_SIZE + 3);
     expect(new Uint8Array(files.read).slice(0, 3)).toEqual(encode('abc'));
-    expect(onProgress.mock.calls.map(([fraction]) => fraction)).toEqual([3 / TOTAL_SIZE, 1]);
+    expect(onProgress.mock.calls.map(([fraction]) => fraction)).toEqual([
+      MODEL_SIZES.find / TOTAL_SIZE,
+      (MODEL_SIZES.find + MODEL_SIZES.settings) / TOTAL_SIZE,
+      (MODEL_SIZES.find + MODEL_SIZES.settings + 3) / TOTAL_SIZE,
+      1,
+    ]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

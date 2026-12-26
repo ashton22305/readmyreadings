@@ -73,6 +73,8 @@ export class Scanner {
       this.worker.addEventListener(
         'message',
         ({ data: msg }: MessageEvent<FromScanWorker>) => {
+          // Another file's page may be waiting too; its failure isn't this one's.
+          if (msg.type === 'page-error' && message.type === 'page' && msg.id !== message.id) return;
           if (msg.type === 'load-error' || msg.type === 'page-error') return fail(msg.message);
           if (!isAnswer(msg)) return;
           done.abort();

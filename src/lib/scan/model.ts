@@ -25,7 +25,11 @@ export async function loadScanModel(onProgress?: (fraction: number) => void): Pr
   const load = async (name: keyof ScanFiles): Promise<ArrayBuffer> => {
     const url = URLS[name];
     const cached = await cache?.match(url);
-    if (cached) return cached.arrayBuffer();
+    if (cached) {
+      loaded += SIZES[name];
+      onProgress?.(Math.min(1, loaded / total));
+      return cached.arrayBuffer();
+    }
     const response = await fetch(url, { signal: stop.signal });
     if (!response.ok || !response.body) throw new Error(`The download failed (${response.status}). Try again.`);
     const chunks: Uint8Array<ArrayBuffer>[] = [];

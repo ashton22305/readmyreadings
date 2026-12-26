@@ -40,9 +40,12 @@ function vttTime(seconds: number): string {
   return `${pad(h)}:${pad(m)}:${pad(s)}.${pad(ms % 1000, 3)}`;
 }
 
+/** Captions can hold tags, so these characters would otherwise start one, and hide the text after it. */
+const escapeCue = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 export function toWebVtt(audio: GeneratedAudio): string {
   const cues = audio.timings.map(
-    (t, i) => `${i + 1}\n${vttTime(t.startSeconds)} --> ${vttTime(t.endSeconds)}\n${t.text.replace(/-->/g, '->')}`,
+    (t, i) => `${i + 1}\n${vttTime(t.startSeconds)} --> ${vttTime(t.endSeconds)}\n${escapeCue(t.text)}`,
   );
   return ['WEBVTT', ...cues].join('\n\n') + '\n';
 }

@@ -1,7 +1,7 @@
 import type { Reading } from '../reading/types';
 import type { ExtractOptions } from './options';
 import { detectFormat, INPUT_FORMATS } from './formats';
-import { extractPlainText } from './text';
+import { decodeText, extractPlainText } from './text';
 
 export class UnsupportedFormatError extends Error {
   constructor(message: string) {
@@ -14,7 +14,6 @@ export class UnsupportedFormatError extends Error {
 export interface InputFile {
   name: string;
   type: string;
-  text(): Promise<string>;
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
@@ -35,7 +34,7 @@ export async function extractDocument(file: InputFile, options?: ExtractOptions)
   switch (format.id) {
     case 'text':
     case 'markdown':
-      return extractPlainText(file.name, await file.text());
+      return extractPlainText(file.name, decodeText(new Uint8Array(await file.arrayBuffer())));
     case 'pdf': {
       const { extractPdf } = await import('./pdf');
       return extractPdf(file.name, await file.arrayBuffer(), options);
