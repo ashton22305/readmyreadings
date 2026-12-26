@@ -81,10 +81,14 @@ describe('splitForSpeech', () => {
     ['acronyms', 'WWW UNESCO HTTP NASA '.repeat(20)],
     ['prose', 'The committee considered several of the proposals carefully. '.repeat(20)],
     ['a web address', `https://example.com/${'a1-b2/'.repeat(100)}`],
-  ])('keeps every piece within the 510 phonemes the voice can say: %s', async (_, text) => {
-    for (const piece of splitForSpeech(text)) {
-      const phonemes = (await phonemize(piece, 'en-us')).join(' ');
-      expect(phonemes.length, piece).toBeLessThanOrEqual(510);
-    }
-  }, 30_000);
+  ])(
+    'keeps every piece within the 510 phonemes the voice can say: %s',
+    async (_, text) => {
+      for (const piece of splitForSpeech(text)) {
+        const phonemes = (await phonemize(piece, 'en-us')).join(' ');
+        expect(phonemes.length, piece).toBeLessThanOrEqual(510);
+      }
+    },
+    30_000,
+  );
 });
