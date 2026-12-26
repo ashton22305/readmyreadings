@@ -30,6 +30,7 @@ const MAX_SIDE = 2800;
 
 /** PDFs: the text on every page, put back into paragraphs. Pages that are only pictures are read with `options.scanFiles`, if they're given. */
 export async function extractPdf(fileName: string, data: ArrayBuffer, options: ExtractOptions = {}): Promise<Reading> {
+  options.signal?.throwIfAborted();
   // Only the text is needed, so don't install fonts in the page.
   const task = pdfjs.getDocument({
     data,

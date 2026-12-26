@@ -108,7 +108,10 @@ export function startApp(): void {
     audio = undefined;
     if (audioUrl) URL.revokeObjectURL(audioUrl);
     audioUrl = undefined;
+    // Taking the source away doesn't stop audio that's playing, and the player is about to be hidden.
+    ui.audioPlayer.pause();
     ui.audioPlayer.removeAttribute('src');
+    ui.audioPlayer.load();
     ui.output.hidden = true;
     ui.progressArea.hidden = true;
     clearProgressMarks();
@@ -333,9 +336,17 @@ export function startApp(): void {
     if (ui.speechModelSize) ui.speechModelSize.textContent = ` · ${KOKORO_SIZE_MB[device]} MB`;
     showSpeechModel('Loading');
     try {
-      const loaded = await KokoroEngine.load(device, (fraction) => {
-        if (fraction !== undefined) showSpeechModel(fraction < 1 ? `Loading ${Math.round(fraction * 100)}%` : 'Starting');
-      });
+      const loaded = await KokoroEngine.load(
+        device,
+        (fraction) => {
+          if (fraction !== undefined) showSpeechModel(fraction < 1 ? `Loading ${Math.round(fraction * 100)}%` : 'Starting');
+        },
+        (error) => {
+          setEngine(undefined);
+          showSpeechModel('Stopped working', true);
+          console.error('Speech model:', error);
+        },
+      );
       setEngine(loaded);
       showSpeechModel('Ready');
     } catch (err) {

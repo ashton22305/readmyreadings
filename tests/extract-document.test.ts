@@ -11,17 +11,16 @@ vi.mock('../src/lib/extract/docx', () => ({ extractDocx: vi.fn() }));
 vi.mock('../src/lib/extract/epub', () => ({ extractEpub: vi.fn() }));
 vi.mock('../src/lib/extract/slides', () => ({ extractSlides: vi.fn() }));
 
-const file = (name: string, content = '', buffer = new ArrayBuffer(0)) => ({
+const file = (name: string, buffer = new ArrayBuffer(0)) => ({
   name,
   type: '',
-  text: vi.fn(async () => content),
   arrayBuffer: vi.fn(async () => buffer),
 });
 
 const binaryFile = (name: string, bytes: number[]) => {
   const buffer = new ArrayBuffer(bytes.length);
   new Uint8Array(buffer).set(bytes);
-  return { input: file(name, '', buffer), buffer };
+  return { input: file(name, buffer), buffer };
 };
 
 const readingFor = (fileName: string) => ({ fileName, segments: [{ id: 's1', text: `Extracted ${fileName}` }] });
@@ -35,14 +34,13 @@ describe('extractDocument document dispatch', () => {
     { name: 'notes.txt', content: 'Hello there.', paragraphs: ['Hello there.'] },
     { name: 'notes.md', content: '# Title\n\nA paragraph.', paragraphs: ['# Title', 'A paragraph.'] },
   ])('reads $name files', async ({ name, content, paragraphs }) => {
-    const input = file(name, content);
+    const input = file(name, new TextEncoder().encode(content).buffer);
 
     const reading = await extractDocument(input);
 
     expect(reading.fileName).toBe(name);
     expect(reading.segments.map((segment) => segment.text)).toEqual(paragraphs);
-    expect(input.text).toHaveBeenCalledTimes(1);
-    expect(input.arrayBuffer).not.toHaveBeenCalled();
+    expect(input.arrayBuffer).toHaveBeenCalledTimes(1);
   });
 
   it('passes PDF bytes and options to the PDF extractor', async () => {
@@ -59,7 +57,6 @@ describe('extractDocument document dispatch', () => {
     expect(data).toBe(buffer);
     expect(forwardedOptions).toBe(options);
     expect(input.arrayBuffer).toHaveBeenCalledTimes(1);
-    expect(input.text).not.toHaveBeenCalled();
   });
 
   it('converts DOCX bytes for the DOCX extractor', async () => {
@@ -76,7 +73,6 @@ describe('extractDocument document dispatch', () => {
     expect(bytes.buffer).toBe(buffer);
     expect(Array.from(bytes)).toEqual([4, 5, 6]);
     expect(input.arrayBuffer).toHaveBeenCalledTimes(1);
-    expect(input.text).not.toHaveBeenCalled();
   });
 
   it('converts EPUB bytes for the EPUB extractor', async () => {
@@ -93,7 +89,6 @@ describe('extractDocument document dispatch', () => {
     expect(bytes.buffer).toBe(buffer);
     expect(Array.from(bytes)).toEqual([7, 8, 9]);
     expect(input.arrayBuffer).toHaveBeenCalledTimes(1);
-    expect(input.text).not.toHaveBeenCalled();
   });
 
   it('converts slideshow bytes for the slides extractor', async () => {
@@ -110,7 +105,6 @@ describe('extractDocument document dispatch', () => {
     expect(bytes.buffer).toBe(buffer);
     expect(Array.from(bytes)).toEqual([10, 11, 12]);
     expect(input.arrayBuffer).toHaveBeenCalledTimes(1);
-    expect(input.text).not.toHaveBeenCalled();
   });
 
   it('propagates extractor failures', async () => {
@@ -130,7 +124,6 @@ describe('extractDocument format errors', () => {
       name: 'UnsupportedFormatError',
       message: 'Can\'t read "mystery.exe". Try a .txt, .md, .pdf, .docx, .pptx, or .epub file.',
     });
-    expect(input.text).not.toHaveBeenCalled();
     expect(input.arrayBuffer).not.toHaveBeenCalled();
   });
 

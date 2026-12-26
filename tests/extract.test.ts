@@ -1,9 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { extractDocument, UnsupportedFormatError } from '../src/lib/extract';
 import { acceptAttribute, detectFormat } from '../src/lib/extract/formats';
-import { extractPlainText } from '../src/lib/extract/text';
+import { decodeText, extractPlainText } from '../src/lib/extract/text';
 
-const file = (name: string, content = '', type = '') => ({ name, type, text: async () => content, arrayBuffer: async () => new TextEncoder().encode(content).buffer });
+const file = (name: string, content = '', type = '') => ({ name, type, arrayBuffer: async () => new TextEncoder().encode(content).buffer });
+
+describe('decodeText', () => {
+  it.each([
+    ['UTF-8', [0x63, 0x61, 0x66, 0xc3, 0xa9], 'café'],
+    ['UTF-8 with a mark at the start', [0xef, 0xbb, 0xbf, 0x68, 0x69], 'hi'],
+    ['UTF-16, as Notepad saved it', [0xff, 0xfe, 0x68, 0, 0xe9, 0], 'hé'],
+    ['UTF-16, big end first', [0xfe, 0xff, 0, 0x68, 0, 0xe9], 'hé'],
+    ['Windows-1252 quotes', [0x49, 0x74, 0x92, 0x73], 'It’s'],
+  ])('reads %s', (_, bytes, text) => {
+    expect(decodeText(Uint8Array.from(bytes))).toBe(text);
+  });
+});
 
 describe('extractPlainText', () => {
   it('splits paragraphs at blank lines and leaves the words as written', () => {

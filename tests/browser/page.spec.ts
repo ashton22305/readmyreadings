@@ -214,8 +214,8 @@ test('shows progress while a file opens', async ({ page }) => {
 
 test('keeps the last file chosen when an earlier one is slower to open', async ({ page }) => {
   await page.evaluate(() => {
-    const read = File.prototype.text;
-    File.prototype.text = async function () {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
       if (this.name === 'slow.txt') await new Promise((resolve) => setTimeout(resolve, 500));
       return read.call(this);
     };
@@ -237,6 +237,17 @@ test('opens an EPUB, even with pages that are not strict XHTML', async ({ page }
   });
   await open(page, { ...textFile('book.epub', ''), buffer: Buffer.from(book) });
   await expect(parts(page)).toHaveText(['Strict page.', 'Loose page. With a break.', 'Second.']);
+});
+
+test('reads EPUB pages with self-closed tags that a browser would take as open', async ({ page }) => {
+  const book = zipSync({
+    'META-INF/container.xml': strToU8('<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>'),
+    'book.opf': strToU8('<package><manifest><item id="a" href="a.xhtml"/></manifest><spine><itemref idref="a"/></spine></package>'),
+    // "&nbsp;" isn't strict XHTML, so this page is read as HTML.
+    'a.xhtml': strToU8('<html xmlns="http://www.w3.org/1999/xhtml"><head><title/><script src="a.js"/></head><body><p>Hello&nbsp;there.</p></body></html>'),
+  });
+  await open(page, { ...textFile('book.epub', ''), buffer: Buffer.from(book) });
+  await expect(parts(page)).toHaveText(['Hello there.']);
 });
 
 test('opens a slideshow', async ({ page }) => {
@@ -331,6 +342,28 @@ test('cancels, and recovers when the voice fails', async ({ page }) => {
   await open(page, textFile('bad.txt', 'fail'));
   await createAudio(page).click();
   await expect(page.getByRole('alert')).toHaveText('The voice failed.');
+  await expect(createAudio(page)).toBeEnabled();
+});
+
+test('stops playing when the file is removed', async ({ page }) => {
+  await open(page, letter);
+  await getVoice(page);
+  await createAudio(page).click();
+  const player = page.locator('#audio-player');
+  await expect(player).toBeVisible();
+  await player.evaluate((a: HTMLAudioElement) => a.play());
+  await page.getByRole('button', { name: 'Remove file' }).click();
+  expect(await player.evaluate((a: HTMLAudioElement) => a.paused)).toBe(true);
+});
+
+test('explains when the voice crashes, and loads it again', async ({ page }) => {
+  await getVoice(page);
+  await open(page, textFile('big.txt', 'crash'));
+  await createAudio(page).click();
+  await expect(page.getByRole('alert')).toContainText('The speech model stopped working');
+  await expect(createAudio(page)).toBeDisabled();
+  await expect(page.locator('#progress-area')).toBeHidden();
+  await page.getByRole('button', { name: 'Try again Voice' }).click();
   await expect(createAudio(page)).toBeEnabled();
 });
 

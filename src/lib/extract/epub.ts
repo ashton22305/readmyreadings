@@ -53,12 +53,15 @@ function decode(bytes: Uint8Array): string {
   }
 }
 
+/** Elements that swallow the text after them when a browser's HTML reader meets one closed the XHTML way, as in "<title/>". */
+const SELF_CLOSED = /<(title|script|style|template|noscript|iframe|audio|video|object|textarea)\b([^<>]*)\/>/gi;
+
 /** A page of the book. Pages should be strict XHTML, but many aren't, so fall back to reading them as a browser would. */
 function parsePage(bytes: Uint8Array): Element {
   const source = decode(bytes);
   const page = new DOMParser().parseFromString(source, 'application/xhtml+xml');
   if (page.documentElement && !page.getElementsByTagName('parsererror').length) return page.documentElement;
-  return new DOMParser().parseFromString(source, 'text/html').documentElement;
+  return new DOMParser().parseFromString(source.replace(SELF_CLOSED, '<$1$2></$1>'), 'text/html').documentElement;
 }
 
 /** EPUB books: the text of every page, as written, in the book's own order. */
