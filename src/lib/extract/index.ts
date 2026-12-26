@@ -19,7 +19,7 @@ export interface InputFile {
 
 /** "Try a .txt, .md, or .docx file.", with every format that can be read. */
 function suggestion(): string {
-  const ready = INPUT_FORMATS.filter((f) => f.status === 'ready').map((f) => f.extensions[0]);
+  const ready = INPUT_FORMATS.filter((f) => f.status === 'ready').flatMap((f) => f.extensions.slice(0, 1));
   return `Try a ${new Intl.ListFormat('en', { type: 'disjunction' }).format(ready)} file.`;
 }
 

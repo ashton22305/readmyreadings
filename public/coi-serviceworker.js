@@ -1,3 +1,4 @@
+// @ts-nocheck
 /*
  * Makes the site "cross-origin isolated", which lets the speech model use
  * several CPU threads (it needs SharedArrayBuffer). GitHub Pages can't send

@@ -77,13 +77,11 @@ const makePage = ({
 };
 
 const mockDocument = (pages: FakePage[], promise?: Promise<PDFDocumentProxy>) => {
-  const pdf = {
-    numPages: pages.length,
-    getPage: vi.fn((number: number) => Promise.resolve(pages[number - 1]!.proxy)),
-  } as unknown as PDFDocumentProxy;
+  const getPage = vi.fn((number: number) => Promise.resolve(pages[number - 1]!.proxy));
+  const pdf = { numPages: pages.length, getPage } as unknown as PDFDocumentProxy;
   const task = { promise: promise ?? Promise.resolve(pdf), destroy: vi.fn().mockResolvedValue(undefined) };
   mocks.getDocument.mockReturnValue(task);
-  return { pdf, task, getPage: pdf.getPage as unknown as Mock, destroy: task.destroy };
+  return { pdf, task, getPage, destroy: task.destroy };
 };
 
 const textItem = (str: string, transform: Matrix = [1, 0, 0, 1, 10, 20]) => ({ str, transform, width: 12, height: 10 });
@@ -99,13 +97,13 @@ const scanner = { read: vi.fn() };
 interface DecoderFactory {
   fetch({ filename }: { filename: string }): Promise<Uint8Array>;
 }
-type DocumentOptions = {
+interface DocumentOptions {
   BinaryDataFactory: new () => DecoderFactory;
   data: ArrayBuffer;
   disableFontFace: boolean;
   useWorkerFetch: boolean;
   verbosity: number;
-};
+}
 const documentOptions = () => mocks.getDocument.mock.calls[0]![0] as DocumentOptions;
 
 beforeEach(() => {
@@ -188,7 +186,7 @@ describe('extractPdf', () => {
       data: pdfData,
       disableFontFace: true,
       useWorkerFetch: false,
-      BinaryDataFactory: expect.any(Function),
+      BinaryDataFactory: expect.any(Function) as unknown,
       verbosity: 0,
     });
     expect(mocks.worker.workerSrc).toBe('worker-url');
@@ -316,7 +314,9 @@ describe('extractPdf', () => {
     const { destroy } = mockDocument([page]);
     const controller = new AbortController();
     const remove = vi.spyOn(controller.signal, 'removeEventListener');
-    const onProgress = vi.fn(() => controller.abort());
+    const onProgress = vi.fn(() => {
+      controller.abort();
+    });
 
     await expect(
       extractPdf('scan.pdf', pdfData, { scanFiles, signal: controller.signal, onProgress }),
@@ -340,6 +340,7 @@ describe('extractPdf', () => {
   });
 
   it('wraps damaged documents and non-Error failures', async () => {
+    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- a rejection that isn't an Error is what's tested
     const { destroy } = mockDocument([], Promise.reject('not a pdf'));
 
     await expect(extractPdf('damaged.pdf', pdfData)).rejects.toMatchObject({

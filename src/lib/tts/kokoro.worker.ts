@@ -6,7 +6,7 @@
 import { env } from '@huggingface/transformers';
 import { KokoroTTS } from 'kokoro-js';
 import * as ort from 'onnxruntime-web';
-import { wasmThreads } from '../models/runtime';
+import { wasmThreads, type Device } from '../models/runtime';
 import type { Voice } from './engine';
 import { patchKokoroForWebGpu, UnexpectedModelError, usesWebGpu } from './kokoro-patch';
 import {
@@ -21,7 +21,9 @@ import { splitForSpeech } from './split';
 
 declare const self: DedicatedWorkerGlobalScope;
 
-const post = (message: FromWorker, transfer: Transferable[] = []) => self.postMessage(message, transfer);
+const post = (message: FromWorker, transfer: Transferable[] = []) => {
+  self.postMessage(message, transfer);
+};
 
 // transformers.js loads the runtime's WebAssembly from its own release, built for an older runtime;
 // load the files that match the runtime this site is built with.
@@ -42,18 +44,22 @@ if ((env.backends.onnx as unknown) !== ort.env) {
 // some setups (see kokoro-patch.ts). transformers.js creates its sessions through this same class.
 const createSession = ort.InferenceSession.create.bind(ort.InferenceSession);
 (ort.InferenceSession as { create: unknown }).create = (model: unknown, options?: unknown, ...rest: unknown[]) => {
-  if (model instanceof Uint8Array && usesWebGpu(options)) {
-    try {
-      const started = performance.now();
-      model = patchKokoroForWebGpu(model);
-      console.info(`Speech model: rewrote the model for WebGPU in ${Math.round(performance.now() - started)} ms.`);
-    } catch (err) {
-      if (!(err instanceof UnexpectedModelError)) throw err;
-      console.warn(`Speech model: running the model unchanged on WebGPU (${err.message}).`);
-    }
-  }
-  return (createSession as (...args: unknown[]) => unknown)(model, options, ...rest);
+  const usable = model instanceof Uint8Array && usesWebGpu(options) ? rewriteForWebGpu(model) : model;
+  return (createSession as (...args: unknown[]) => unknown)(usable, options, ...rest);
 };
+
+function rewriteForWebGpu(model: Uint8Array): Uint8Array {
+  try {
+    const started = performance.now();
+    const rewritten = patchKokoroForWebGpu(model);
+    console.info(`Speech model: rewrote the model for WebGPU in ${Math.round(performance.now() - started)} ms.`);
+    return rewritten;
+  } catch (err) {
+    if (!(err instanceof UnexpectedModelError)) throw err;
+    console.warn(`Speech model: running the model unchanged on WebGPU (${err.message}).`);
+    return model;
+  }
+}
 
 let tts: KokoroTTS | undefined;
 let device = '';
@@ -82,7 +88,8 @@ const cancelled = new Set<number>();
 
 /** Best-rated voices first, then by name. */
 function listVoices(model: KokoroTTS): Voice[] {
-  const grade = (g: string) => 'ABCDF'.indexOf(g[0] ?? 'F') + (g.endsWith('+') ? -0.3 : g.endsWith('-') ? 0.3 : 0);
+  // From A, the best, to F, with plus and minus in between.
+  const grade = (g: string) => 'ABCDF'.indexOf(g.charAt(0) || 'F') + ({ '+': -0.3, '-': 0.3 }[g.charAt(1)] ?? 0);
   return Object.entries(model.voices)
     .map(([id, v]) => ({ id, v }))
     .sort((a, b) => grade(a.v.overallGrade) - grade(b.v.overallGrade) || a.v.name.localeCompare(b.v.name))
@@ -121,50 +128,49 @@ async function speak(id: number, text: string, voiceId: string, speed: number): 
   post({ type: 'audio', id, samples }, [samples.buffer]);
 }
 
-self.addEventListener('message', async (event: MessageEvent<ToWorker>) => {
-  const msg = event.data;
+async function load(on: Device): Promise<void> {
+  const wasm = env.backends.onnx.wasm;
+  if (on === 'wasm' && wasm) {
+    wasm.numThreads = wasmThreads();
+    const why = self.crossOriginIsolated ? '' : ' (the page is not cross-origin isolated, so threads are off)';
+    console.info(`Speech model: CPU, ${wasm.numThreads} thread(s)${why}`);
+  }
+  device = on;
+  tts ??= await KokoroTTS.from_pretrained(KOKORO_MODEL_ID, {
+    dtype: KOKORO_DTYPE[on],
+    device: on,
+    progress_callback: (progress) => {
+      post({ type: 'progress', progress });
+    },
+  });
+  if (on === 'webgpu') {
+    // Some GPUs run the model but return garbage numbers; check before using it.
+    const test = await tts.generate('Test.', { voice: 'af_heart' });
+    if (!isPlausibleAudio(test.audio)) {
+      logStats(test.audio);
+      const message = 'The GPU produced noise instead of speech on this device, so speech is back on the CPU.';
+      post({ type: 'load-error', message, badOutput: true });
+      return;
+    }
+  }
+  post({ type: 'ready', voices: listVoices(tts) });
+}
+
+const explain = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+self.addEventListener('message', ({ data: msg }: MessageEvent<ToWorker>) => {
   switch (msg.type) {
     case 'load':
-      try {
-        if (msg.device === 'wasm' && env.backends.onnx.wasm) {
-          env.backends.onnx.wasm.numThreads = wasmThreads();
-          console.info(
-            `Speech model: CPU, ${env.backends.onnx.wasm.numThreads} thread(s)` +
-              (self.crossOriginIsolated ? '' : ' (the page is not cross-origin isolated, so threads are off)'),
-          );
-        }
-        device = msg.device;
-        tts ??= await KokoroTTS.from_pretrained(KOKORO_MODEL_ID, {
-          dtype: KOKORO_DTYPE[msg.device],
-          device: msg.device,
-          progress_callback: (p) => post({ type: 'progress', progress: p as never }),
-        });
-        if (msg.device === 'webgpu') {
-          // Some GPUs run the model but return garbage numbers; check before using it.
-          const test = await tts.generate('Test.', { voice: 'af_heart' });
-          if (!isPlausibleAudio(test.audio)) {
-            logStats(test.audio);
-            post({
-              type: 'load-error',
-              message: 'The GPU produced noise instead of speech on this device, so speech is back on the CPU.',
-              badOutput: true,
-            });
-            break;
-          }
-        }
-        post({ type: 'ready', voices: listVoices(tts) });
-      } catch (err) {
-        post({ type: 'load-error', message: err instanceof Error ? err.message : String(err) });
-      }
+      load(msg.device).catch((err: unknown) => {
+        post({ type: 'load-error', message: explain(err) });
+      });
       break;
     case 'speak':
-      try {
-        await speak(msg.id, msg.text, msg.voiceId, msg.speed);
-      } catch (err) {
-        post({ type: 'speak-error', id: msg.id, message: err instanceof Error ? err.message : String(err) });
-      } finally {
-        cancelled.delete(msg.id);
-      }
+      speak(msg.id, msg.text, msg.voiceId, msg.speed)
+        .catch((err: unknown) => {
+          post({ type: 'speak-error', id: msg.id, message: explain(err) });
+        })
+        .finally(() => cancelled.delete(msg.id));
       break;
     case 'cancel':
       cancelled.add(msg.id);

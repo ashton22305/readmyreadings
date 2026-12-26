@@ -47,7 +47,9 @@ export async function loadScanModel(onProgress?: (fraction: number) => void): Pr
     return file.arrayBuffer();
   };
   const all = Promise.all([load('find'), load('read'), load('settings')]);
-  all.catch(() => stop.abort());
+  all.catch(() => {
+    stop.abort();
+  });
   const [find, read, settings] = await all;
   return { find, read, settings };
 }

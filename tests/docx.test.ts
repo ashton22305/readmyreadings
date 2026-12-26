@@ -49,9 +49,11 @@ describe('extractDocx', () => {
     const cell = (t: string) => `<w:tc>${p(r(t))}</w:tc>`;
     expect(
       read(
-        `<w:tbl><w:tr>${cell('A')}${cell('B')}</w:tr><w:tr>${cell('C')}</w:tr></w:tbl>` +
-          p(`<w:hyperlink>${r('link')}</w:hyperlink>`, '<w:r><w:instrText> PAGE </w:instrText></w:r>', r(' 7')) +
-          `<w:sdt><w:sdtContent>${p(r('control'))}</w:sdtContent></w:sdt>`,
+        `<w:tbl><w:tr>${cell('A')}${cell('B')}</w:tr><w:tr>${cell('C')}</w:tr></w:tbl>${p(
+          `<w:hyperlink>${r('link')}</w:hyperlink>`,
+          '<w:r><w:instrText> PAGE </w:instrText></w:r>',
+          r(' 7'),
+        )}<w:sdt><w:sdtContent>${p(r('control'))}</w:sdtContent></w:sdt>`,
       ),
     ).toEqual(['A', 'B', 'C', 'link 7', 'control']);
   });

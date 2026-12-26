@@ -12,7 +12,7 @@ const page = (...items: TextItem[]): PageText => ({ width: 600, height: 800, ite
 const lines = (texts: string[], x: number, y: number, more?: Partial<TextItem>) =>
   texts.map((t, i) => item(t, x, y + i * 12, more));
 /** A line that fills a column 40 letters wide. */
-const full = (word: string) => `${word} `.repeat(40).slice(0, 39) + '.';
+const full = (word: string) => `${`${word} `.repeat(40).slice(0, 39)}.`;
 
 describe('layOutPages', () => {
   it('joins pieces into words and lines, whatever order they come in', () => {
@@ -36,21 +36,21 @@ describe('layOutPages', () => {
   });
 
   it('reads down the left column and then the right, after a title across both', () => {
-    const left = lines(Array(8).fill(full('left')), 50, 100);
-    const right = lines(Array(8).fill(full('right')), 300, 100);
+    const left = lines(Array<string>(8).fill(full('left')), 50, 100);
+    const right = lines(Array<string>(8).fill(full('right')), 300, 100);
     const title = item('A title that is as wide as both of the columns', 60, 60, { size: 18 });
     const read = layOutPages([page(...right, ...left, title)]);
     expect(read.map((p) => p.split(' ')[0])).toEqual(['A', 'left', 'right']);
   });
 
   it('reads three columns one after another', () => {
-    const column = (word: string, x: number) => lines(Array(8).fill(full(word)), x, 100, { size: 8 });
+    const column = (word: string, x: number) => lines(Array<string>(8).fill(full(word)), x, 100, { size: 8 });
     const read = layOutPages([page(...column('three', 390), ...column('one', 50), ...column('two', 220))]);
     expect(read.map((p) => p.split(' ')[0])).toEqual(['one', 'two', 'three']);
   });
 
   it('does not join whole lines that nearly touch', () => {
-    const column = (word: string, x: number) => lines(Array(8).fill(full(word)), x, 100);
+    const column = (word: string, x: number) => lines(Array<string>(8).fill(full(word)), x, 100);
     const read = (wholeLines: boolean) =>
       layOutPages([{ ...page(...column('left', 50), ...column('right', 254)), wholeLines }]).length;
     expect(read(true)).toBe(2);

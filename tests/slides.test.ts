@@ -28,7 +28,7 @@ const pptx = (...slides: { body: string; show?: string; more?: Record<string, st
         `<p:sld ${NS}${s.show ? ` show="${s.show}"` : ''}><p:cSld><p:spTree>${s.body}</p:spTree></p:cSld></p:sld>`,
       ]),
     ),
-    ...Object.assign({}, ...slides.map((s) => s.more)),
+    ...Object.fromEntries(slides.flatMap((s) => Object.entries(s.more ?? {}))),
   });
 };
 

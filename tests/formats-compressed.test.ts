@@ -10,11 +10,20 @@ const h = vi.hoisted(() => {
   const outputs: Output[] = [];
   const sources: AudioSampleSource[] = [];
   const samples: AudioSample[] = [];
-  let buffer: ArrayBuffer | null = new Uint8Array([1, 2, 3, 4]).buffer as ArrayBuffer;
+  let buffer: ArrayBuffer | null = new Uint8Array([1, 2, 3, 4]).buffer;
 
-  class Mp4OutputFormat {}
-  class Mp3OutputFormat {}
-  class OggOutputFormat {}
+  class Mp4OutputFormat {
+    kind = 'mp4';
+  }
+  class Mp3OutputFormat {
+    kind = 'mp3';
+  }
+  class OggOutputFormat {
+    kind = 'ogg';
+  }
+  class Quality {
+    constructor(public options: { bitrate: number }) {}
+  }
 
   class BufferTarget {
     buffer: ArrayBuffer | null;
@@ -25,10 +34,10 @@ const h = vi.hoisted(() => {
   }
 
   class AudioSampleSource {
-    options: { codec: string; bitrate: number };
-    add = vi.fn(async (_sample: unknown) => {});
+    options: { codec: string; quality: Quality };
+    add = vi.fn(async (_sample: unknown) => undefined);
 
-    constructor(options: { codec: string; bitrate: number }) {
+    constructor(options: { codec: string; quality: Quality }) {
       this.options = options;
       sources.push(this);
     }
@@ -56,10 +65,10 @@ const h = vi.hoisted(() => {
   class Output {
     options: { format: unknown; target: BufferTarget };
     target: BufferTarget;
-    addAudioTrack = vi.fn((_source: AudioSampleSource) => {});
-    setMetadataTags = vi.fn((_tags: { title: string }) => {});
-    start = vi.fn(async () => {});
-    finalize = vi.fn(async () => {});
+    addAudioTrack = vi.fn((_source: AudioSampleSource) => undefined);
+    setMetadataTags = vi.fn((_tags: { title: string }) => undefined);
+    start = vi.fn(async () => undefined);
+    finalize = vi.fn(async () => undefined);
 
     constructor(options: { format: unknown; target: BufferTarget }) {
       this.options = options;
@@ -79,6 +88,7 @@ const h = vi.hoisted(() => {
     AudioSampleSource,
     AudioSample,
     Output,
+    Quality,
     outputs,
     sources,
     samples,
@@ -96,7 +106,7 @@ const h = vi.hoisted(() => {
       outputs.length = 0;
       sources.length = 0;
       samples.length = 0;
-      buffer = new Uint8Array([1, 2, 3, 4]).buffer as ArrayBuffer;
+      buffer = new Uint8Array([1, 2, 3, 4]).buffer;
     },
   };
 });
@@ -107,6 +117,7 @@ vi.mock('mediabunny', () => ({
   BufferTarget: h.BufferTarget,
   AudioSampleSource: h.AudioSampleSource,
   AudioSample: h.AudioSample,
+  Quality: h.Quality,
   Mp4OutputFormat: h.Mp4OutputFormat,
   Mp3OutputFormat: h.Mp3OutputFormat,
   OggOutputFormat: h.OggOutputFormat,
@@ -167,7 +178,7 @@ describe('canMakeOpus', () => {
     expect(h.canEncodeAudio).toHaveBeenCalledWith('opus', {
       numberOfChannels: 1,
       sampleRate: 24_000,
-      bitrate: 32_000,
+      quality: new h.Quality({ bitrate: 32_000 }),
     });
   });
 
@@ -178,7 +189,7 @@ describe('canMakeOpus', () => {
     expect(h.canEncodeAudio).toHaveBeenCalledWith('opus', {
       numberOfChannels: 1,
       sampleRate: 48_000,
-      bitrate: 32_000,
+      quality: new h.Quality({ bitrate: 32_000 }),
     });
   });
 
@@ -203,7 +214,7 @@ describe('compressed exports', () => {
     expect(h.canEncodeAudio).toHaveBeenCalledWith('opus', {
       numberOfChannels: 1,
       sampleRate: 24_000,
-      bitrate: 32_000,
+      quality: new h.Quality({ bitrate: 32_000 }),
     });
 
     expect(h.outputs).toHaveLength(1);
@@ -216,7 +227,7 @@ describe('compressed exports', () => {
 
     expect(h.sources).toHaveLength(1);
     const source = h.sources[0]!;
-    expect(source.options).toEqual({ codec: 'opus', bitrate: 32_000 });
+    expect(source.options).toEqual({ codec: 'opus', quality: new h.Quality({ bitrate: 32_000 }) });
     expect(output.addAudioTrack).toHaveBeenCalledWith(source);
 
     expect(h.samples).toHaveLength(2);
@@ -255,7 +266,7 @@ describe('compressed exports', () => {
     expect(h.canEncodeAudio).toHaveBeenCalledWith(testCase.codec, {
       numberOfChannels: 1,
       sampleRate: 24_000,
-      bitrate: 64_000,
+      quality: new h.Quality({ bitrate: 64_000 }),
     });
     expect(testCase.register).toHaveBeenCalledTimes(1);
     expect(testCase.otherRegister).not.toHaveBeenCalled();

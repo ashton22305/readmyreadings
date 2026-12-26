@@ -34,7 +34,7 @@ export async function readPage(
   const lines: ScannedLine[] = [];
   for (let i = 0; i < order.length; i += BATCH) {
     const batch = order.slice(i, i + BATCH);
-    const width = Math.max(320, batch.at(-1)!.width);
+    const width = Math.max(320, ...batch.map((line) => line.width));
     const size = 3 * READ_HEIGHT * width;
     const input = new Float32Array(batch.length * size);
     batch.forEach(({ box, width: own }, n) => {
@@ -65,13 +65,11 @@ async function findText(image: CanvasImageSource & { width: number; height: numb
   const context = blank('page', width, height);
   context.drawImage(image, 0, 0, width, height);
   const input = new Float32Array(3 * width * height);
-  const mean = [0.406, 0.456, 0.485];
-  const spread = [0.225, 0.224, 0.229];
   fill(
     input,
     context.getImageData(0, 0, width, height),
     width,
-    (value, channel) => (value / 255 - mean[channel]!) / spread[channel]!,
+    (value, channel) => (value / 255 - channel.mean) / channel.spread,
   );
   const { data } = await models.find(input, [1, 3, height, width]);
   return findLines(data, width, height, image.width / width, image.height / height);
@@ -104,19 +102,29 @@ function cutOut(image: CanvasImageSource, box: Box, angle: number, width: number
   return context.getImageData(0, 0, width, READ_HEIGHT);
 }
 
+interface Channel {
+  mean: number;
+  spread: number;
+}
+/** Blue, green and red, with the average and spread of each in the pictures the finding model learned from. */
+const CHANNELS: Channel[] = [
+  { mean: 0.406, spread: 0.225 },
+  { mean: 0.456, spread: 0.224 },
+  { mean: 0.485, spread: 0.229 },
+];
+
 /** Copy a picture into a model's input, which wants all the blue, then all the green, then all the red. */
 function fill(
   input: Float32Array,
   { data, width, height }: ImageData,
   rowLength: number,
-  scale: (value: number, channel: number) => number,
+  scale: (value: number, channel: Channel) => number,
 ): void {
-  const tables = [0, 1, 2].map((channel) => Float32Array.from({ length: 256 }, (_, value) => scale(value, channel)));
-  for (let channel = 0; channel < 3; channel++) {
-    const table = tables[channel]!;
+  for (const [channel, usual] of CHANNELS.entries()) {
+    const table = Float32Array.from({ length: 256 }, (_, value) => scale(value, usual));
     for (let y = 0; y < height; y++) {
       const row = (channel * height + y) * rowLength;
-      for (let x = 0; x < width; x++) input[row + x] = table[data[(y * width + x) * 4 + 2 - channel]!]!;
+      for (let x = 0; x < width; x++) input[row + x] = table[data[(y * width + x) * 4 + 2 - channel] ?? 0] ?? 0;
     }
   }
 }

@@ -85,7 +85,7 @@ describe('KokoroEngine', () => {
 
   it('reports a model that fails to load and stops the worker', async () => {
     class FailingWorker extends FakeWorker {
-      postMessage(msg: ToWorker) {
+      override postMessage(msg: ToWorker) {
         if (msg.type === 'load') this.reply({ type: 'load-error', message: 'no network' });
       }
     }
@@ -108,7 +108,7 @@ describe('isPlausibleAudio', () => {
 describe('KokoroEngine on a GPU that gives garbage', () => {
   it('fails with BadOutputError so the page can fall back to the CPU', async () => {
     class GarbageWorker extends FakeWorker {
-      postMessage(msg: ToWorker) {
+      override postMessage(msg: ToWorker) {
         if (msg.type === 'load') this.reply({ type: 'load-error', message: 'noise', badOutput: true });
       }
     }

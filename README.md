@@ -40,7 +40,9 @@ Requires Node 22.
 npm install
 npm run dev      # http://localhost:4321
 npm test         # unit tests (Vitest)
-npm run check    # type check
+npm run check    # types, with TypeScript's strictest settings
+npm run lint     # ESLint
+npm run format   # rewrite files with Prettier's formatting
 npm run build    # static site in dist/
 
 npx playwright install   # once, to download the test browsers

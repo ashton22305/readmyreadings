@@ -69,7 +69,9 @@ test.beforeEach(async ({ page, holdBack, hasGpu, failFirst }) => {
   // A held-back worker can keep the page's load event from firing.
   await page.goto('/', { waitUntil: 'domcontentloaded' });
 });
-test.afterEach(() => expect(errors).toEqual([]));
+test.afterEach(() => {
+  expect(errors).toEqual([]);
+});
 
 test('opens, replaces and removes a file', async ({ page }) => {
   await open(page, letter);
@@ -226,10 +228,9 @@ for (const format of READY) {
 test('shows progress while a file opens', async ({ page }) => {
   // Make reading the file take a moment, as a large one does.
   await page.evaluate(() => {
-    const read = File.prototype.arrayBuffer;
     File.prototype.arrayBuffer = async function () {
       await new Promise((resolve) => setTimeout(resolve, 1500));
-      return read.call(this);
+      return new Response(this).arrayBuffer();
     };
   });
   await open(page, { name: 'slow.pdf', mimeType: 'application/pdf', buffer: SAMPLES['.pdf']!() });
@@ -241,10 +242,9 @@ test('shows progress while a file opens', async ({ page }) => {
 
 test('keeps the last file chosen when an earlier one is slower to open', async ({ page }) => {
   await page.evaluate(() => {
-    const read = File.prototype.arrayBuffer;
-    File.prototype.arrayBuffer = async function () {
+    File.prototype.arrayBuffer = async function (this: File) {
       if (this.name === 'slow.txt') await new Promise((resolve) => setTimeout(resolve, 500));
-      return read.call(this);
+      return new Response(this).arrayBuffer();
     };
   });
   await open(page, textFile('slow.txt', 'Slow.'));
@@ -361,7 +361,8 @@ test('makes audio that plays and downloads', async ({ page }) => {
   expect(wav.data.length).toBe(44 + 4.2 * 24_000 * 2);
   const mp3 = await save('mp3');
   expect(mp3.name).toBe('letter.mp3');
-  expect(mp3.data.length).toBeGreaterThan(10_000);
+  // 64 kbit/s for 4.2 seconds, give or take the title and the last frame.
+  expect((mp3.data.length * 8) / 4.2 / 1000).toBeCloseTo(64, -1);
   const m4b = await save('m4b');
   expect(m4b.data.toString('latin1', 4, 8)).toBe('ftyp');
   expect((await save('txt')).data.toString()).toBe('Dear John,\n\nthank you for the book.\n\nGoodbye.\n');
@@ -405,10 +406,11 @@ test('explains when the voice crashes, and loads it again', async ({ page }) => 
 });
 
 test('has no accessibility problems that can be found automatically', async ({ page }) => {
-  const check = async () =>
+  const check = async () => {
     expect(
       (await new AxeBuilder({ page }).analyze()).violations.map((v) => [v.id, v.nodes.map((n) => n.html)]),
     ).toEqual([]);
+  };
   await check();
   await open(page, letter);
   await getVoice(page);

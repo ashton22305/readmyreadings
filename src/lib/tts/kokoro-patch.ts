@@ -35,12 +35,13 @@ interface Field {
   fieldStart: number;
 }
 
-function readVarint(buf: Uint8Array, pos: number): [bigint, number] {
+function readVarint(buf: Uint8Array, start: number): [bigint, number] {
+  let pos = start;
   let result = 0n;
   let shift = 0n;
   for (;;) {
-    if (pos >= buf.length) throw new Error('Truncated varint');
-    const b = buf[pos++]!;
+    const b = buf[pos++];
+    if (b === undefined) throw new Error('Truncated varint');
     result |= BigInt(b & 0x7f) << shift;
     if (!(b & 0x80)) return [result, pos];
     shift += 7n;
@@ -227,7 +228,95 @@ export class UnexpectedModelError extends Error {}
 /** Whether ONNX Runtime session options ask for WebGPU. */
 export function usesWebGpu(options: unknown): boolean {
   const providers = (options as { executionProviders?: unknown[] } | undefined)?.executionProviders ?? [];
-  return providers.some((p) => (typeof p === 'string' ? p : (p as { name?: string })?.name) === 'webgpu');
+  return providers.some((p) => (typeof p === 'string' ? p : (p as { name?: string } | null)?.name) === 'webgpu');
+}
+
+/** Adds constants to the model, each only once, and gives the name to use them by. */
+class Constants {
+  private added = new Map<string, Uint8Array>();
+
+  i64(name: string, values: number[], dims = [values.length]): string {
+    if (!this.added.has(name)) this.added.set(name, tensor(name, INT64, dims, BigInt64Array.from(values.map(BigInt))));
+    return name;
+  }
+  f32(name: string, value: number): string {
+    if (!this.added.has(name)) this.added.set(name, tensor(name, FLOAT, [], Float32Array.of(value)));
+    return name;
+  }
+  scalar(value: number): string {
+    return this.i64(`patch/scalar_${value}`, [value], []);
+  }
+  range(start: number, end: number): string {
+    return this.i64(
+      `patch/range_${start}_${end}`,
+      Array.from({ length: end - start }, (_, i) => start + i),
+    );
+  }
+  tensors(): Uint8Array[] {
+    return [...this.added.values()];
+  }
+}
+
+const inputOf = (n: OnnxNode) => {
+  const [first] = n.inputs;
+  if (first === undefined) throw new UnexpectedModelError(`${n.name} has no input`);
+  return first;
+};
+
+/** What replaces a Slice, or nothing for those of integer shape data, which run on the CPU and are fine. */
+function rewriteSlice(n: OnnxNode, constants: Constants): Uint8Array[] | undefined {
+  const p = n.name;
+  const channels = CHANNEL_SLICES.get(p);
+  if (channels) return [node('Gather', p, [inputOf(n), constants.range(...channels)], n.outputs, [attrInt('axis', 1)])];
+  if (p === `${ISTFT}Slice_1`) {
+    // window_sum[0:n], n = Squeeze_output_0. Slice clamps an end past the 20 values; Gather would fail, so clamp.
+    return [
+      node('Min', `${p}/end`, [`${ISTFT}Squeeze_output_0`, constants.scalar(20)], [`${p}/end`]),
+      node('Range', `${p}/range`, [constants.scalar(0), `${p}/end`, constants.scalar(1)], [`${p}/idx`]),
+      node('Gather', p, [inputOf(n), `${p}/idx`], n.outputs, [attrInt('axis', 0)]),
+    ];
+  }
+  if (p !== `${ISTFT}Slice_3` && p !== `${ISTFT}Slice_4`) return undefined;
+  // x[:, :, 10:] and x[:, :, :-10] on the time axis, whose length varies.
+  const length = [
+    node('Shape', `${p}/shape`, [inputOf(n)], [`${p}/shape`]),
+    node('Gather', `${p}/len`, [`${p}/shape`, constants.scalar(2)], [`${p}/len`], [attrInt('axis', 0)]),
+  ];
+  const indices = p.endsWith('Slice_3')
+    ? [node('Range', `${p}/range`, [constants.scalar(10), `${p}/len`, constants.scalar(1)], [`${p}/idx`])]
+    : [
+        node('Sub', `${p}/end`, [`${p}/len`, constants.scalar(10)], [`${p}/end`]),
+        node('Range', `${p}/range`, [constants.scalar(0), `${p}/end`, constants.scalar(1)], [`${p}/idx`]),
+      ];
+  return [...length, ...indices, node('Gather', p, [inputOf(n), `${p}/idx`], n.outputs, [attrInt('axis', 2)])];
+}
+
+/**
+ * Sin of an angle reduced first: r = x - k·2π with k = round(x / 2π); 2π split as C1 + C2 with C1 = 6.28125 exact
+ * in 8 bits, so k·C1 is exact for k < 2^16 and the subtraction loses nothing.
+ */
+function rewriteSin(n: OnnxNode, constants: Constants): Uint8Array[] {
+  const p = `${n.name}/wrap`;
+  const x = inputOf(n);
+  const C1 = 6.28125;
+  return [
+    node('Mul', `${p}/scaled`, [x, constants.f32('wrap/inv_2pi', 1 / (2 * Math.PI))], [`${p}/scaled`]),
+    node('Add', `${p}/plus_half`, [`${p}/scaled`, constants.f32('wrap/half', 0.5)], [`${p}/plus_half`]),
+    node('Floor', `${p}/k`, [`${p}/plus_half`], [`${p}/k`]),
+    node('Mul', `${p}/k_c1`, [`${p}/k`, constants.f32('wrap/c1', C1)], [`${p}/k_c1`]),
+    node('Sub', `${p}/r1`, [x, `${p}/k_c1`], [`${p}/r1`]),
+    node('Mul', `${p}/k_c2`, [`${p}/k`, constants.f32('wrap/c2', 2 * Math.PI - C1)], [`${p}/k_c2`]),
+    node('Sub', `${p}/r`, [`${p}/r1`, `${p}/k_c2`], [`${p}/r`]),
+    node('Sin', n.name, [`${p}/r`], n.outputs),
+  ];
+}
+
+/** What replaces a node, or nothing if it can stay as it is. */
+function rewrite(n: OnnxNode, constants: Constants): Uint8Array[] | undefined {
+  if (n.op === 'Slice') return rewriteSlice(n, constants);
+  if (n.op === 'Sin' && n.name === PITCH_SIN) return rewriteSin(n, constants);
+  const shape = n.op === 'ConvTranspose' ? CONV_TRANSPOSES[n.name] : undefined;
+  return shape && polyphase(n, shape, constants);
 }
 
 /** Returns a rewritten copy of Kokoro's model.onnx; throws UnexpectedModelError for any other model. */
@@ -237,93 +326,22 @@ export function patchKokoroForWebGpu(model: Uint8Array): Uint8Array {
   if (!graph) throw new UnexpectedModelError('No graph in the model');
 
   const parts: Uint8Array[] = [];
-  const constants = new Map<string, Uint8Array>();
-  const i64 = (name: string, values: number[], dims = [values.length]) => {
-    if (!constants.has(name)) constants.set(name, tensor(name, INT64, dims, BigInt64Array.from(values.map(BigInt))));
-    return name;
-  };
-  const f32 = (name: string, value: number) => {
-    if (!constants.has(name)) constants.set(name, tensor(name, FLOAT, [], Float32Array.of(value)));
-    return name;
-  };
-  const scalar = (v: number) => i64(`patch/scalar_${v}`, [v], []);
-  const range = (start: number, end: number) =>
-    i64(
-      `patch/range_${start}_${end}`,
-      Array.from({ length: end - start }, (_, i) => start + i),
-    );
-
-  let slices = 0,
-    sins = 0,
-    convs = 0;
+  const constants = new Constants();
+  const count: Record<string, number> = { Slice: 0, Sin: 0, ConvTranspose: 0 };
   for (const f of fields(model, graph.start, graph.end)) {
-    const raw = model.subarray(f.fieldStart, f.end);
-    if (f.field !== GRAPH_NODE) {
-      parts.push(raw);
-      continue;
-    }
-    const n = readNode(model, f);
-    if (n.op === 'Slice') {
-      const channels = CHANNEL_SLICES.get(n.name);
-      if (channels) {
-        parts.push(node('Gather', n.name, [n.inputs[0]!, range(...channels)], n.outputs, [attrInt('axis', 1)]));
-        slices++;
-      } else if (n.name === `${ISTFT}Slice_1`) {
-        // window_sum[0:n], n = Squeeze_output_0. Slice clamps an end past the 20 values; Gather would fail, so clamp.
-        const p = n.name;
-        parts.push(
-          node('Min', `${p}/end`, [`${ISTFT}Squeeze_output_0`, scalar(20)], [`${p}/end`]),
-          node('Range', `${p}/range`, [scalar(0), `${p}/end`, scalar(1)], [`${p}/idx`]),
-          node('Gather', p, [n.inputs[0]!, `${p}/idx`], n.outputs, [attrInt('axis', 0)]),
-        );
-        slices++;
-      } else if (n.name === `${ISTFT}Slice_3` || n.name === `${ISTFT}Slice_4`) {
-        // x[:, :, 10:] and x[:, :, :-10] on the time axis, whose length varies.
-        const p = n.name;
-        parts.push(
-          node('Shape', `${p}/shape`, [n.inputs[0]!], [`${p}/shape`]),
-          node('Gather', `${p}/len`, [`${p}/shape`, scalar(2)], [`${p}/len`], [attrInt('axis', 0)]),
-        );
-        if (p.endsWith('Slice_3'))
-          parts.push(node('Range', `${p}/range`, [scalar(10), `${p}/len`, scalar(1)], [`${p}/idx`]));
-        else
-          parts.push(
-            node('Sub', `${p}/end`, [`${p}/len`, scalar(10)], [`${p}/end`]),
-            node('Range', `${p}/range`, [scalar(0), `${p}/end`, scalar(1)], [`${p}/idx`]),
-          );
-        parts.push(node('Gather', p, [n.inputs[0]!, `${p}/idx`], n.outputs, [attrInt('axis', 2)]));
-        slices++;
-      } else parts.push(raw); // Slices of integer shape data run on the CPU and are fine.
-    } else if (n.op === 'Sin' && n.name === PITCH_SIN) {
-      // r = x - k·2π with k = round(x / 2π); 2π split as C1 + C2 with C1 = 6.28125 exact in 8 bits,
-      // so k·C1 is exact for k < 2^16 and the subtraction loses nothing.
-      const p = `${n.name}/wrap`,
-        x = n.inputs[0]!;
-      const C1 = 6.28125;
-      parts.push(
-        node('Mul', `${p}/scaled`, [x, f32('wrap/inv_2pi', 1 / (2 * Math.PI))], [`${p}/scaled`]),
-        node('Add', `${p}/plus_half`, [`${p}/scaled`, f32('wrap/half', 0.5)], [`${p}/plus_half`]),
-        node('Floor', `${p}/k`, [`${p}/plus_half`], [`${p}/k`]),
-        node('Mul', `${p}/k_c1`, [`${p}/k`, f32('wrap/c1', C1)], [`${p}/k_c1`]),
-        node('Sub', `${p}/r1`, [x, `${p}/k_c1`], [`${p}/r1`]),
-        node('Mul', `${p}/k_c2`, [`${p}/k`, f32('wrap/c2', 2 * Math.PI - C1)], [`${p}/k_c2`]),
-        node('Sub', `${p}/r`, [`${p}/r1`, `${p}/k_c2`], [`${p}/r`]),
-        node('Sin', n.name, [`${p}/r`], n.outputs),
-      );
-      sins++;
-    } else if (n.op === 'ConvTranspose' && CONV_TRANSPOSES[n.name]) {
-      parts.push(...polyphase(n, CONV_TRANSPOSES[n.name]!, i64));
-      convs++;
-    } else parts.push(raw);
+    const n = f.field === GRAPH_NODE ? readNode(model, f) : undefined;
+    const replacement = n && rewrite(n, constants);
+    if (replacement) count[n.op] = (count[n.op] ?? 0) + 1;
+    parts.push(...(replacement ?? [model.subarray(f.fieldStart, f.end)]));
   }
 
   const expected = KOKORO_CHANNEL_SLICES.reduce((sum, [, , names]) => sum + names.length, 0) + 3;
-  if (slices !== expected || sins !== 1 || convs !== 3) {
+  if (count.Slice !== expected || count.Sin !== 1 || count.ConvTranspose !== 3) {
     throw new UnexpectedModelError(
-      `The model's layout is not the expected one (Slice ${slices}/${expected}, Sin ${sins}/1, ConvTranspose ${convs}/3)`,
+      `The model's layout is not the expected one (Slice ${count.Slice}/${expected}, Sin ${count.Sin}/1, ConvTranspose ${count.ConvTranspose}/3)`,
     );
   }
-  const graphParts = [...parts, ...constants.values()];
+  const graphParts = [...parts, ...constants.tensors()];
   const graphLength = graphParts.reduce((n, p) => n + p.length, 0);
   return concat([
     model.subarray(0, graph.fieldStart),
@@ -342,7 +360,7 @@ export function patchKokoroForWebGpu(model: Uint8Array): Uint8Array {
 function polyphase(
   n: OnnxNode,
   t: { cin: number; cout: number; stride: number; kernel: number; pads: [number, number] },
-  i64: (name: string, values: number[], dims?: number[]) => string,
+  constants: Constants,
 ): Uint8Array[] {
   const a = n.attrs;
   const same = (x: number[] | undefined, y: number[]) => (x ?? []).join() === y.join();
@@ -362,13 +380,13 @@ function polyphase(
   const [x, w, b] = n.inputs as [string, string, string | undefined];
   const p = `${n.name}/poly`;
   const out = [
-    node('Reshape', `${p}/w4`, [w, i64(`${p}/w_shape`, [cin, cout, J, s])], [`${p}/w4`]),
+    node('Reshape', `${p}/w4`, [w, constants.i64(`${p}/w_shape`, [cin, cout, J, s])], [`${p}/w4`]),
     node(
       'Gather',
       `${p}/wflip`,
       [
         `${p}/w4`,
-        i64(
+        constants.i64(
           `${p}/flip`,
           Array.from({ length: J }, (_, i) => J - 1 - i),
         ),
@@ -377,7 +395,7 @@ function polyphase(
       [attrInt('axis', 2)],
     ),
     node('Transpose', `${p}/wt`, [`${p}/wflip`], [`${p}/wt`], [attrInts('perm', [1, 3, 0, 2])]),
-    node('Reshape', `${p}/v`, [`${p}/wt`, i64(`${p}/v_shape`, [cout * s, cin, J])], [`${p}/v`]),
+    node('Reshape', `${p}/v`, [`${p}/wt`, constants.i64(`${p}/v_shape`, [cout * s, cin, J])], [`${p}/v`]),
     node(
       'Conv',
       `${p}/conv`,
@@ -391,13 +409,24 @@ function polyphase(
         attrInt('group', 1),
       ],
     ),
-    node('Reshape', `${p}/phases`, [`${p}/conv`, i64(`${p}/phase_shape`, [0, cout, s, -1])], [`${p}/phases`]),
+    node('Reshape', `${p}/phases`, [`${p}/conv`, constants.i64(`${p}/phase_shape`, [0, cout, s, -1])], [`${p}/phases`]),
     node('Transpose', `${p}/interleave`, [`${p}/phases`], [`${p}/interleave`], [attrInts('perm', [0, 1, 3, 2])]),
-    node('Reshape', `${p}/full`, [`${p}/interleave`, i64(`${p}/out_shape`, [0, cout, -1])], [`${p}/full`]),
+    node('Reshape', `${p}/full`, [`${p}/interleave`, constants.i64(`${p}/out_shape`, [0, cout, -1])], [`${p}/full`]),
     node('Shape', `${p}/shape`, [`${p}/full`], [`${p}/shape`]),
-    node('Gather', `${p}/full_len`, [`${p}/shape`, i64(`${p}/two`, [2], [])], [`${p}/full_len`], [attrInt('axis', 0)]),
-    node('Sub', `${p}/end`, [`${p}/full_len`, i64(`${p}/trim_end`, [pads[1]], [])], [`${p}/end`]),
-    node('Range', `${p}/idx`, [i64(`${p}/start`, [pads[0]], []), `${p}/end`, i64(`${p}/one`, [1], [])], [`${p}/idx`]),
+    node(
+      'Gather',
+      `${p}/full_len`,
+      [`${p}/shape`, constants.i64(`${p}/two`, [2], [])],
+      [`${p}/full_len`],
+      [attrInt('axis', 0)],
+    ),
+    node('Sub', `${p}/end`, [`${p}/full_len`, constants.i64(`${p}/trim_end`, [pads[1]], [])], [`${p}/end`]),
+    node(
+      'Range',
+      `${p}/idx`,
+      [constants.i64(`${p}/start`, [pads[0]], []), `${p}/end`, constants.i64(`${p}/one`, [1], [])],
+      [`${p}/idx`],
+    ),
   ];
   if (!b) {
     out.push(node('Gather', `${p}/crop`, [`${p}/full`, `${p}/idx`], n.outputs, [attrInt('axis', 2)]));
@@ -405,7 +434,7 @@ function polyphase(
   }
   out.push(
     node('Gather', `${p}/crop`, [`${p}/full`, `${p}/idx`], [`${p}/crop`], [attrInt('axis', 2)]),
-    node('Reshape', `${p}/b3`, [b, i64(`${p}/b_shape`, [1, cout, 1])], [`${p}/b3`]),
+    node('Reshape', `${p}/b3`, [b, constants.i64(`${p}/b_shape`, [1, cout, 1])], [`${p}/b3`]),
     node('Add', `${p}/bias`, [`${p}/crop`, `${p}/b3`], n.outputs),
   );
   return out;

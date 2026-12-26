@@ -47,7 +47,7 @@ export function toWebVtt(audio: GeneratedAudio): string {
   const cues = audio.timings.map(
     (t, i) => `${i + 1}\n${vttTime(t.startSeconds)} --> ${vttTime(t.endSeconds)}\n${escapeCue(t.text)}`,
   );
-  return ['WEBVTT', ...cues].join('\n\n') + '\n';
+  return `${['WEBVTT', ...cues].join('\n\n')}\n`;
 }
 
 export class ExportError extends Error {
@@ -63,7 +63,11 @@ type Compressed = 'm4b' | 'mp3' | 'opus';
 export async function canMakeOpus(sampleRate = 24_000): Promise<boolean> {
   try {
     const mb = await import('mediabunny');
-    return await mb.canEncodeAudio('opus', { numberOfChannels: 1, sampleRate, bitrate: BITRATE.opus });
+    return await mb.canEncodeAudio('opus', {
+      numberOfChannels: 1,
+      sampleRate,
+      quality: new mb.Quality({ bitrate: BITRATE.opus }),
+    });
   } catch {
     return false;
   }
@@ -82,10 +86,11 @@ async function encodeCompressed(
 ): Promise<Uint8Array> {
   const mb = await import('mediabunny');
   const codec = format === 'm4b' ? 'aac' : format;
+  const quality = new mb.Quality({ bitrate: BITRATE[format] });
   const encodable = await mb.canEncodeAudio(codec, {
     numberOfChannels: 1,
     sampleRate: audio.sampleRate,
-    bitrate: BITRATE[format],
+    quality,
   });
   if (!encodable && codec === 'mp3') (await import('@mediabunny/mp3-encoder')).registerMp3Encoder();
   if (!encodable && codec === 'aac') (await import('@mediabunny/aac-encoder')).registerAacEncoder();
@@ -94,15 +99,14 @@ async function encodeCompressed(
   }
 
   const output = new mb.Output({
-    format:
-      format === 'm4b'
-        ? new mb.Mp4OutputFormat()
-        : format === 'mp3'
-          ? new mb.Mp3OutputFormat()
-          : new mb.OggOutputFormat(),
+    format: {
+      m4b: () => new mb.Mp4OutputFormat(),
+      mp3: () => new mb.Mp3OutputFormat(),
+      opus: () => new mb.OggOutputFormat(),
+    }[format](),
     target: new mb.BufferTarget(),
   });
-  const source = new mb.AudioSampleSource({ codec, bitrate: BITRATE[format] });
+  const source = new mb.AudioSampleSource({ codec, quality });
   output.addAudioTrack(source);
   output.setMetadataTags({ title });
   await output.start();
@@ -150,7 +154,7 @@ export async function exportReading(
     case 'vtt':
       return file(toWebVtt(audio));
     case 'txt':
-      return file(reading.segments.map((s) => s.text).join('\n\n') + '\n');
+      return file(`${reading.segments.map((s) => s.text).join('\n\n')}\n`);
     case 'm4b':
     case 'mp3':
     case 'opus':

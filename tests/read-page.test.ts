@@ -10,7 +10,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../src/lib/scan/boxes', () => ({ findLines: mocks.findLines }));
 vi.mock('../src/lib/scan/letters', () => ({ decodeLine: mocks.decodeLine }));
 
-type Pixels = { data: Uint8ClampedArray; width: number; height: number };
+interface Pixels {
+  data: Uint8ClampedArray;
+  width: number;
+  height: number;
+}
 type PixelProvider = (width: number, height: number) => Pixels;
 
 const solidPixels = (

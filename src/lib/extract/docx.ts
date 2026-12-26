@@ -1,5 +1,5 @@
 import { toReading, type Reading } from '../reading/types';
-import { attribute, child, childElements, isOldOrLocked, officeLinks, parseXml, unzip } from './zip';
+import { attribute, child, childElements, isOldOrLocked, officeLinks, parseXml, unzipOne } from './zip';
 
 const DAMAGED = "This Word document can't be read. It may be damaged.";
 const OLD_OR_LOCKED =
@@ -14,34 +14,34 @@ function isHidden(run: Element): boolean {
   return !!vanish && !['0', 'false', 'off'].includes(attribute(vanish, 'val') ?? '');
 }
 
+/** Elements that stand for a character. */
+const CHARACTERS = new Map([
+  ['tab', ' '],
+  ['br', ' '],
+  ['cr', ' '],
+  ['noBreakHyphen', '-'],
+]);
+
 /** The text of every paragraph in the document, in order. Table cells and text boxes are paragraphs like any other. */
 function paragraphsOf(root: Element): string[] {
   const paragraphs: { text: string }[] = [];
   const visit = (el: Element, paragraph: { text: string } | undefined) => {
-    switch (el.localName) {
-      case 'p': {
-        const inner = { text: '' };
-        paragraphs.push(inner);
-        for (const c of childElements(el)) visit(c, inner);
-        return;
-      }
-      case 't':
-        if (paragraph) paragraph.text += el.textContent ?? '';
-        return;
-      case 'tab':
-      case 'br':
-      case 'cr':
-        if (paragraph) paragraph.text += ' ';
-        return;
-      case 'noBreakHyphen':
-        if (paragraph) paragraph.text += '-';
-        return;
-      case 'AlternateContent': {
-        // The same content twice, for newer and older versions of Word.
-        const version = child(el, 'Choice') ?? child(el, 'Fallback');
-        if (version) visit(version, paragraph);
-        return;
-      }
+    if (el.localName === 'p') {
+      const inner = { text: '' };
+      paragraphs.push(inner);
+      for (const c of childElements(el)) visit(c, inner);
+      return;
+    }
+    const characters = el.localName === 't' ? el.textContent : CHARACTERS.get(el.localName);
+    if (characters !== undefined) {
+      if (paragraph) paragraph.text += characters;
+      return;
+    }
+    if (el.localName === 'AlternateContent') {
+      // The same content twice, for newer and older versions of Word.
+      const version = child(el, 'Choice') ?? child(el, 'Fallback');
+      if (version) visit(version, paragraph);
+      return;
     }
     if (NOT_TEXT.has(el.localName) || (el.localName === 'r' && isHidden(el))) return;
     for (const c of childElements(el)) visit(c, paragraph);
@@ -56,9 +56,7 @@ export function extractDocx(fileName: string, bytes: Uint8Array): Reading {
   try {
     // The main part is nearly always word/document.xml, but the package says where it really is.
     const name = officeLinks(bytes, '').find((l) => l.type === 'officeDocument')?.path ?? 'word/document.xml';
-    const body = unzip(bytes, [name])[name];
-    if (!body) throw new Error('No document in the file');
-    return toReading(fileName, paragraphsOf(parseXml(body)));
+    return toReading(fileName, paragraphsOf(parseXml(unzipOne(bytes, name))));
   } catch (cause) {
     throw new Error(DAMAGED, { cause });
   }

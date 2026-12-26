@@ -76,7 +76,7 @@ export function findLines(
       x1 = Math.max(x1, along);
       y0 = Math.min(y0, across);
       y1 = Math.max(y1, across);
-      sure += map[point]!;
+      sure += map[point] ?? 0;
     }
     const [w, h] = [x1 - x0 + scaleX, y1 - y0 + scaleY];
     if (sure / spot.length < LINE || Math.min(w / scaleX, h / scaleY) < 3) continue;
@@ -89,26 +89,31 @@ export function findLines(
 /** Groups of touching points that are likely to be text. */
 function connectedSpots(map: Float32Array, width: number, height: number): number[][] {
   const seen = new Uint8Array(map.length);
-  const spots: number[][] = [];
-  for (let start = 0; start < map.length; start++) {
-    if (seen[start] || map[start]! <= POINT) continue;
+  const isNew = (point: number) => !seen[point] && (map[point] ?? 0) > POINT;
+
+  const spotFrom = (start: number): number[] => {
     seen[start] = 1;
     const spot = [start];
-    for (let i = 0; i < spot.length; i++) {
-      const point = spot[i]!;
+    // The group grows while it's gone through, as each point adds its neighbours.
+    for (const point of spot) {
       const column = point % width;
-      const visit = (next: number) => {
-        if (seen[next] || map[next]! <= POINT) return;
+      const neighbours = [
+        column > 0 ? point - 1 : -1,
+        column < width - 1 ? point + 1 : -1,
+        point - width,
+        point < width * (height - 1) ? point + width : -1,
+      ];
+      for (const next of neighbours) {
+        if (next < 0 || !isNew(next)) continue;
         seen[next] = 1;
         spot.push(next);
-      };
-      if (column > 0) visit(point - 1);
-      if (column < width - 1) visit(point + 1);
-      if (point >= width) visit(point - width);
-      if (point < width * (height - 1)) visit(point + width);
+      }
     }
-    spots.push(spot);
-  }
+    return spot;
+  };
+
+  const spots: number[][] = [];
+  for (let start = 0; start < map.length; start++) if (isNew(start)) spots.push(spotFrom(start));
   return spots;
 }
 

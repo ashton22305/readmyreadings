@@ -1,4 +1,5 @@
 import { unzipSync } from 'fflate';
+import { must } from '../must';
 
 /** Far more text than any real document has; a file that unpacks to more is broken or a trick. */
 const MAX_BYTES = 100_000_000;
@@ -31,9 +32,12 @@ export function resolvePath(from: string, link: string): string {
   }
 }
 
+/** One of a zip's files, which has to be there. */
+export const unzipOne = (bytes: Uint8Array, name: string) => must(unzip(bytes, [name])[name], name);
+
 export function parseXml(bytes: Uint8Array): Element {
   const xml = new DOMParser().parseFromString(new TextDecoder().decode(bytes), 'application/xml');
-  const root = xml.documentElement;
+  const root = xml.documentElement as Element | null;
   if (!root || xml.getElementsByTagName('parsererror').length) throw new Error('Invalid XML');
   return root;
 }
@@ -46,14 +50,15 @@ export const attribute = (el: Element, name: string) => [...el.attributes].find(
 
 /** Where an Office file's part links to. The package itself is the part "". */
 export function officeLinks(bytes: Uint8Array, part: string): { id: string; type: string; path: string }[] {
-  const name = part.replace(/([^/]*)$/, '_rels/$1.rels');
+  const folder = part.lastIndexOf('/') + 1;
+  const name = `${part.slice(0, folder)}_rels/${part.slice(folder)}.rels`;
   const links = unzip(bytes, [name])[name];
   if (!links) return [];
   return childElements(parseXml(links))
     .filter((link) => attribute(link, 'TargetMode') !== 'External')
     .map((link) => ({
       id: attribute(link, 'Id') ?? '',
-      type: (attribute(link, 'Type') ?? '').replace(/^.*\//, ''),
+      type: (attribute(link, 'Type') ?? '').split('/').at(-1) ?? '',
       path: resolvePath(part, attribute(link, 'Target') ?? ''),
     }));
 }

@@ -6,24 +6,44 @@
  */
 export const MAX_PIECE_LENGTH = 300;
 
-const ABBREVIATIONS = /\b(?:Mr|Mrs|Ms|Dr|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e|cf|al|Figs?|Eqs?|No|Vol|pp?)\.$/i;
+const ABBREVIATIONS = new Set('mr mrs ms dr prof sr jr st vs etc e.g i.e cf al fig figs eq eqs no vol p pp'.split(' '));
+/** The word before a sentence's last full stop, without an opening quote or bracket. */
+const lastWord = (sentence: string) =>
+  sentence
+    .slice(sentence.lastIndexOf(' ') + 1, -1)
+    .replace(/^\P{L}+/u, '')
+    .toLowerCase();
+/** Marks that end a sentence, and what can close a quote or bracket after them. */
+const MARKS = '.!?…';
+const CLOSERS = '"\'”’)]';
+
 /** A single capital, as in "J. K. Rowling" or the end of "U.S.". The word "I" can end a sentence. */
 const INITIAL = /(?:^|[^\p{L}\p{N}])(?!I\.)\p{Lu}\.$/u;
+/** A note number, as in "ended.12" or "ended.[3]". */
+const NOTE = /^(?:\d{1,3}|\[\d{1,3}\])$/;
+
 /**
- * A possible end of a sentence: its last marks, any closing quotes or brackets, and a note number stuck to it
- * ("ended.12"). A space must follow, so "3.5", ".05" and "example.com" aren't ends.
+ * Whether a word ends with a sentence's last marks, any closing quotes or brackets, and maybe a note number stuck to
+ * it. Marks inside a word, as in "3.5", ".05" and "example.com", don't count.
  */
-const ENDS = /[.!?…]+["'”’)\]]*(?:(?<=\p{L}[.!?…]+["'”’)\]]*)\[?\d{1,3}\]?)?(?=\s|$)/gu;
+function endsWithMark(word: string): boolean {
+  let end = word.length;
+  while (end > 0 && CLOSERS.includes(word.charAt(end - 1))) end--;
+  if (end > 0 && MARKS.includes(word.charAt(end - 1))) return true;
+  const last = Math.max(...Array.from(MARKS, (mark) => word.lastIndexOf(mark)));
+  return last > 0 && /\p{L}/u.test(word.charAt(last - 1)) && NOTE.test(word.slice(last + 1).replace(/^["'”’)]+/, ''));
+}
 
 export function splitSentences(text: string): string[] {
   const out: string[] = [];
   let start = 0;
-  for (const match of text.matchAll(ENDS)) {
-    const end = match.index + match[0].length;
+  for (const word of text.matchAll(/\S+/g)) {
+    if (!endsWithMark(word[0])) continue;
+    const end = word.index + word[0].length;
     const sentence = text.slice(start, end).trim();
     const rest = text.slice(end, end + 20).trimStart();
     // "Ph.D. in law", "“Why?” she asked": a sentence doesn't start with a small letter.
-    if (rest && (/^\p{Ll}/u.test(rest) || ABBREVIATIONS.test(sentence) || INITIAL.test(sentence))) continue;
+    if (rest && (/^\p{Ll}/u.test(rest) || ABBREVIATIONS.has(lastWord(sentence)) || INITIAL.test(sentence))) continue;
     out.push(sentence);
     start = end;
   }

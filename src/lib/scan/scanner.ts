@@ -8,6 +8,15 @@ let shared: Promise<Scanner> | undefined;
 let users = 0;
 let idle: ReturnType<typeof setTimeout> | undefined;
 
+/** Free a reader's memory. One that never started has nothing to free. */
+function stop(scanner: Promise<Scanner>): void {
+  scanner
+    .then((s) => {
+      s.dispose();
+    })
+    .catch(() => undefined);
+}
+
 /**
  * Use the reader for scanned pages, starting it if it isn't running. It's kept for a while afterwards:
  * Chromium crashes if several are started one after another, because it's slow to take back their memory.
@@ -22,19 +31,13 @@ export async function withScanner<T>(files: ScanFiles, use: (scanner: Scanner) =
     // It may be broken, so the next file gets a new one.
     if (err instanceof ScannerError && shared === current) {
       shared = undefined;
-      current.then(
-        (scanner) => scanner.dispose(),
-        () => {},
-      );
+      stop(current);
     }
     throw err;
   } finally {
     if (--users === 0) {
       idle = setTimeout(() => {
-        void shared?.then(
-          (scanner) => scanner.dispose(),
-          () => {},
-        );
+        if (shared) stop(shared);
         shared = undefined;
       }, IDLE_MS);
     }
@@ -85,16 +88,23 @@ export class Scanner {
         ({ data: msg }: MessageEvent<FromScanWorker>) => {
           // Another file's page may be waiting too; its failure isn't this one's.
           if (msg.type === 'page-error' && message.type === 'page' && msg.id !== message.id) return;
-          if (msg.type === 'load-error' || msg.type === 'page-error') return fail(msg.message);
+          if (msg.type === 'load-error' || msg.type === 'page-error') {
+            fail(msg.message);
+            return;
+          }
           if (!isAnswer(msg)) return;
           done.abort();
           resolve(msg);
         },
         { signal: done.signal },
       );
-      this.worker.addEventListener('error', (e) => fail(e.message || 'the reader could not be started.'), {
-        signal: done.signal,
-      });
+      this.worker.addEventListener(
+        'error',
+        (e) => {
+          fail(e.message || 'the reader could not be started.');
+        },
+        { signal: done.signal },
+      );
       this.worker.postMessage(message, transfer);
     });
   }

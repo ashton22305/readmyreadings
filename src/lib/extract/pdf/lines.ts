@@ -1,3 +1,5 @@
+import { must } from '../../must';
+
 export interface TextItem {
   /** A leading space means the PDF has a space before this piece. */
   text: string;
@@ -23,7 +25,8 @@ export interface Line {
 /** The value carrying the most weight. */
 export function mostCommon(counts: Map<number, number>): number | undefined {
   let best: number | undefined;
-  for (const [value, count] of counts) if (best === undefined || count > counts.get(best)!) best = value;
+  let most = -Infinity;
+  for (const [value, count] of counts) if (count > most) [best, most] = [value, count];
   return best;
 }
 
@@ -44,28 +47,32 @@ export function commonSize(items: Iterable<{ text: string; size: number }>): num
 
 export function makeLine(pieces: TextItem[]): Line {
   const items = [...pieces].sort((a, b) => a.x - b.x);
+  const first = must(items[0], 'text in the line');
   const size = commonSize(items);
   // The line sits where its main text does, not its raised or lowered characters.
-  const main = items.find((item) => Math.abs(item.size - size) <= 0.5) ?? items[0]!;
+  const main = items.find((item) => Math.abs(item.size - size) <= 0.5) ?? first;
   let text = '';
-  let end = items[0]!.x;
+  let end = first.x;
   for (const item of items) {
     const gap = item.x - end > Math.min(item.size, size) * 0.15;
     text += gap ? ` ${item.text}` : item.text;
     end = Math.max(end, item.x + item.width);
   }
-  return { items, text: text.replace(/\s+/g, ' ').trim(), x0: items[0]!.x, x1: end, y: main.y, size };
+  return { items, text: text.replace(/\s+/g, ' ').trim(), x0: first.x, x1: end, y: main.y, size };
 }
 
-export const mergeLines = (lines: Line[]): Line =>
-  lines.length === 1 ? lines[0]! : makeLine(lines.flatMap((l) => l.items));
+export const mergeLines = (lines: Line[]): Line => {
+  const [first, ...others] = lines;
+  return first && !others.length ? first : makeLine(lines.flatMap((l) => l.items));
+};
 
 /** Sort into groups that share a baseline, give or take `tolerance` of the text size. */
 function byBaseline<T extends { y: number; size: number }>(things: T[], tolerance: number): T[][] {
   const groups: T[][] = [];
   for (const thing of [...things].sort((a, b) => a.y - b.y)) {
     const group = groups.at(-1);
-    if (group && thing.y - group[0]!.y <= tolerance * Math.min(thing.size, group[0]!.size)) group.push(thing);
+    const first = group?.[0];
+    if (group && first && thing.y - first.y <= tolerance * Math.min(thing.size, first.size)) group.push(thing);
     else groups.push([thing]);
   }
   return groups;
@@ -78,7 +85,8 @@ function chain(lines: Line[]): Line[] {
     let open: Line[] = [];
     let end = 0;
     for (const line of row.sort((a, b) => a.x0 - b.x0)) {
-      if (open.length && line.x0 - end > Math.min(line.size, open[0]!.size)) {
+      const first = open[0];
+      if (first && line.x0 - end > Math.min(line.size, first.size)) {
         joined.push(mergeLines(open));
         open = [];
       }
@@ -161,5 +169,5 @@ export function joinPieces(items: TextItem[], bodySize: number): Line[] {
 
 /** Everything across the page on one baseline, from top to bottom. */
 export function groupRows(lines: Line[]): Line[][] {
-  return byBaseline(lines, 0.3).map((row) => row.sort((a, b) => a.x0 - b.x0));
+  return byBaseline(lines, 0.3).map((row) => [...row].sort((a, b) => a.x0 - b.x0));
 }

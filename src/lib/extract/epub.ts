@@ -1,11 +1,13 @@
+import { must } from '../must';
 import { toReading, type Reading } from '../reading/types';
-import { attribute, child, childElements, parseXml, resolvePath, unzip } from './zip';
+import { utf16Kind } from './text';
+import { attribute, child, childElements, parseXml, resolvePath, unzip, unzipOne } from './zip';
 
 const DAMAGED = "This EPUB can't be read. It may be damaged.";
 
 /** A book whose text is encrypted, so only the shop's own reader can open it. */
 class ProtectedError extends Error {
-  message = "This book is copy-protected, so it can't be opened here.";
+  override message = "This book is copy-protected, so it can't be opened here.";
 }
 
 /** Elements that start a new paragraph. */
@@ -57,16 +59,10 @@ function paragraphsOf(root: Element): string[] {
 
 /** Text in the encoding the file declares; nearly always UTF-8. */
 function decode(bytes: Uint8Array): string {
-  const utf16 =
-    bytes[0] === 0xff && bytes[1] === 0xfe
-      ? 'utf-16le'
-      : bytes[0] === 0xfe && bytes[1] === 0xff
-        ? 'utf-16be'
-        : undefined;
   const start = new TextDecoder('latin1').decode(bytes.subarray(0, 200));
   const declared = /^[^<]*<\?xml[^>]*\sencoding=["']([\w-]+)["']/.exec(start)?.[1];
   try {
-    return new TextDecoder(utf16 ?? declared).decode(bytes);
+    return new TextDecoder(utf16Kind(bytes) ?? declared).decode(bytes);
   } catch {
     return new TextDecoder().decode(bytes);
   }
@@ -79,7 +75,7 @@ const SELF_CLOSED = /<(title|script|style|template|noscript|iframe|audio|video|o
 function parsePage(bytes: Uint8Array): Element {
   const source = decode(bytes);
   const page = new DOMParser().parseFromString(source, 'application/xhtml+xml');
-  if (page.documentElement && !page.getElementsByTagName('parsererror').length) return page.documentElement;
+  if (!page.getElementsByTagName('parsererror').length) return page.documentElement;
   return new DOMParser().parseFromString(source.replace(SELF_CLOSED, '<$1$2></$1>'), 'text/html').documentElement;
 }
 
@@ -89,18 +85,18 @@ export function extractEpub(fileName: string, bytes: Uint8Array): Reading {
     const CONTAINER = 'META-INF/container.xml';
     const ENCRYPTION = 'META-INF/encryption.xml';
     const start = unzip(bytes, [CONTAINER, ENCRYPTION]);
-    const rootfile = parseXml(start[CONTAINER]!).getElementsByTagNameNS('*', 'rootfile')[0];
+    const rootfile = parseXml(must(start[CONTAINER], CONTAINER)).getElementsByTagNameNS('*', 'rootfile')[0];
     const packagePath = rootfile?.getAttribute('full-path');
     if (!packagePath) throw new Error('No package in the book');
 
-    const book = parseXml(unzip(bytes, [packagePath])[packagePath]!);
+    const book = parseXml(unzipOne(bytes, packagePath));
     // A book can also list pictures as pages. They have no text.
     const files = new Map(
-      childElements(child(book, 'manifest')!)
-        .filter((item) => !/^(image|audio|video)\//.test(attribute(item, 'media-type') ?? ''))
+      childElements(must(child(book, 'manifest'), 'manifest'))
+        .filter((item) => !/^(?:image|audio|video)\//.test(attribute(item, 'media-type') ?? ''))
         .map((item) => [attribute(item, 'id'), resolvePath(packagePath, attribute(item, 'href') ?? '')]),
     );
-    const pages = childElements(child(book, 'spine')!)
+    const pages = childElements(must(child(book, 'spine'), 'spine'))
       .map((item) => files.get(attribute(item, 'idref')))
       .filter((path) => path !== undefined);
 

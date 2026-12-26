@@ -46,8 +46,8 @@ export function estimateAudioSeconds(reading: Reading, speed = 1): number {
 /** Float samples (-1..1) to 16-bit PCM, clamping anything out of range. */
 export function toInt16(samples: Float32Array): Int16Array {
   const out = new Int16Array(samples.length);
-  for (let i = 0; i < samples.length; i++) {
-    const s = Math.max(-1, Math.min(1, samples[i]));
+  for (const [i, sample] of samples.entries()) {
+    const s = Math.max(-1, Math.min(1, sample));
     out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
   }
   return out;

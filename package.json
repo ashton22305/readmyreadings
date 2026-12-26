@@ -15,10 +15,11 @@
     "test:watch": "vitest",
     "test:browser": "playwright test",
     "lint": "eslint .",
-    "lint:report": "eslint . --format json --output-file eslint-report.json",
     "duplication": "jscpd src --format typescript,javascript --threshold 3 --min-lines 5 --min-tokens 50 --reporters console,json,html --output reports/jscpd --fail-on-empty --workers 2",
     "format:check": "prettier --check .",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "format": "prettier --write .",
+    "lint:report": "eslint . --format json --output-file eslint-report.json"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",
@@ -43,6 +44,8 @@
     "@playwright/test": "^1.66.0",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "^10.17.0",
+    "eslint-plugin-astro": "^3.2.3",
+    "eslint-plugin-regexp": "^3.3.3",
     "eslint-plugin-sonarjs": "^4.2.3",
     "globals": "^17.14.0",
     "jscpd": "^5.4.4",

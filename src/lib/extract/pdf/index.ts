@@ -47,31 +47,7 @@ export async function extractPdf(fileName: string, data: ArrayBuffer, options: E
   options.signal?.addEventListener('abort', stop, { once: true });
   try {
     const pdf = await task.promise;
-    const pages: PageText[] = [];
-    // One page at a time, to keep memory low in long books.
-    for (let number = 1; number <= pdf.numPages; number++) {
-      options.onProgress?.(number - 1, pdf.numPages, 'page');
-      pages.push(await withPage(pdf, number, readText));
-    }
-    const withoutText = pages.flatMap((page, i) => (page.items.length ? [] : [i]));
-
-    let hasUnreadScans = false;
-    if (withoutText.length && options.scanFiles) {
-      await withScanner(options.scanFiles, async (scanner) => {
-        for (const [done, i] of withoutText.entries()) {
-          options.signal?.throwIfAborted();
-          options.onProgress?.(done, withoutText.length, 'scan');
-          pages[i] = await withPage(pdf, i + 1, async (page) => {
-            const { image, scale } = await draw(page);
-            const { width, height } = page.getViewport({ scale: 1 });
-            return toPageText(await scanner.read(image), width, height, scale);
-          });
-        }
-      });
-    } else {
-      for (const i of withoutText) if ((hasUnreadScans ||= await withPage(pdf, i + 1, hasPicture))) break;
-    }
-
+    const { pages, hasUnreadScans } = await readPages(pdf, options);
     if (!pages.some((page) => page.items.length)) {
       if (hasUnreadScans) throw new ScanNeededError();
       throw new NoTextError();
@@ -79,19 +55,55 @@ export async function extractPdf(fileName: string, data: ArrayBuffer, options: E
     return { ...toReading(fileName, layOutPages(pages)), ...(hasUnreadScans ? { hasUnreadScans } : {}) };
   } catch (cause) {
     options.signal?.throwIfAborted();
-    if (cause instanceof ScanNeededError || cause instanceof NoTextError || cause instanceof ScannerError) throw cause;
-    const name = cause instanceof Error ? cause.name : '';
-    if (name === 'PasswordException')
-      throw new Error('This PDF has a password. Save a copy without one to open it here.', { cause });
-    throw new Error("This PDF can't be read. It may be damaged.", { cause });
+    throw explain(cause);
   } finally {
     options.signal?.removeEventListener('abort', stop);
     await task.destroy();
   }
 }
 
+/** What to tell the reader about a PDF that couldn't be opened. */
+function explain(cause: unknown): Error {
+  if (cause instanceof ScanNeededError || cause instanceof NoTextError || cause instanceof ScannerError) return cause;
+  if (cause instanceof Error && cause.name === 'PasswordException') {
+    return new Error('This PDF has a password. Save a copy without one to open it here.', { cause });
+  }
+  return new Error("This PDF can't be read. It may be damaged.", { cause });
+}
+
+/** The text on every page, with the scanned ones read by the scan model if it's there. */
+async function readPages(
+  pdf: PDFDocumentProxy,
+  options: ExtractOptions,
+): Promise<{ pages: PageText[]; hasUnreadScans: boolean }> {
+  const pages: PageText[] = [];
+  // One page at a time, to keep memory low in long books.
+  for (let number = 1; number <= pdf.numPages; number++) {
+    options.onProgress?.(number - 1, pdf.numPages, 'page');
+    pages.push(await withPage(pdf, number, readText));
+  }
+  const withoutText = pages.flatMap((page, i) => (page.items.length ? [] : [i]));
+
+  if (withoutText.length && options.scanFiles) {
+    await withScanner(options.scanFiles, async (scanner) => {
+      for (const [done, i] of withoutText.entries()) {
+        options.signal?.throwIfAborted();
+        options.onProgress?.(done, withoutText.length, 'scan');
+        pages[i] = await withPage(pdf, i + 1, async (page) => {
+          const { image, scale } = await draw(page);
+          const { width, height } = page.getViewport({ scale: 1 });
+          return toPageText(await scanner.read(image), width, height, scale);
+        });
+      }
+    });
+    return { pages, hasUnreadScans: false };
+  }
+  for (const i of withoutText) if (await withPage(pdf, i + 1, hasPicture)) return { pages, hasUnreadScans: true };
+  return { pages, hasUnreadScans: false };
+}
+
 class NoTextError extends Error {
-  message = 'No text was found in this PDF.';
+  override message = 'No text was found in this PDF.';
 }
 
 async function withPage<T>(pdf: PDFDocumentProxy, number: number, use: (page: PDFPageProxy) => Promise<T>): Promise<T> {
@@ -108,9 +120,7 @@ async function hasPicture(page: PDFPageProxy): Promise<boolean> {
   const { fnArray } = await page.getOperatorList();
   const { paintImageXObject, paintImageMaskXObject, paintInlineImageXObject, paintImageMaskXObjectGroup } = pdfjs.OPS;
   return fnArray.some((op) =>
-    [paintImageXObject, paintImageMaskXObject, paintInlineImageXObject, paintImageMaskXObjectGroup].includes(
-      op as never,
-    ),
+    [paintImageXObject, paintImageMaskXObject, paintInlineImageXObject, paintImageMaskXObjectGroup].includes(op),
   );
 }
 
@@ -139,14 +149,21 @@ async function readText(page: PDFPageProxy): Promise<PageText> {
       spaceBefore ||= item.str !== '';
       continue;
     }
-    const [a, b, , , x, y] = pdfjs.Util.transform(viewport.transform, item.transform) as number[];
+    const [a, b, , , x, y] = pdfjs.Util.transform(viewport.transform, item.transform) as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
     items.push({
       text: spaceBefore ? ` ${item.str}` : item.str,
-      x: x!,
-      y: y!,
+      x,
+      y,
       width: item.width,
       size: item.height,
-      angle: (Math.round(Math.atan2(b!, a!) / (Math.PI / 2)) * 90 + 360) % 360,
+      angle: (Math.round(Math.atan2(b, a) / (Math.PI / 2)) * 90 + 360) % 360,
     });
     spaceBefore = false;
   }

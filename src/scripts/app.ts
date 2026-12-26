@@ -11,10 +11,11 @@ import { loadScanModel } from '../lib/scan/model';
 import type { ScanFiles } from '../lib/scan/scan-protocol';
 import type { Device } from '../lib/models/runtime';
 
-function $<T extends HTMLElement>(id: string): T {
+/** An element of the page by its id, which has to be of the expected kind. */
+function $<T extends HTMLElement>(id: string, kind: new () => T): T {
   const el = document.getElementById(id);
-  if (!el) throw new Error(`Missing #${id}`);
-  return el as T;
+  if (!(el instanceof kind)) throw new Error(`Missing #${id}`);
+  return el;
 }
 
 /** "About 4 min", for the length of the audio a reading will make. */
@@ -27,38 +28,38 @@ export function formatLength(seconds: number): string {
 
 export function startApp(): void {
   const ui = {
-    error: $<HTMLDivElement>('error'),
-    fileInput: $<HTMLInputElement>('file-input'),
-    fileProgress: $('file-progress'),
-    fileProgressText: $('file-progress-text'),
-    fileProgressBar: $<HTMLProgressElement>('file-progress-bar'),
-    fileCancelButton: $<HTMLButtonElement>('file-cancel-button'),
-    filePicker: $('file-picker'),
-    dropZone: $<HTMLLabelElement>('drop-zone'),
-    openFile: $('open-file'),
-    fileName: $('file-name'),
-    replaceButton: $<HTMLButtonElement>('replace-button'),
-    removeButton: $<HTMLButtonElement>('remove-button'),
-    nothingToRead: $('nothing-to-read'),
-    previewSegments: $<HTMLOListElement>('preview-segments'),
-    listenForm: $<HTMLFormElement>('listen-form'),
-    voiceSelect: $<HTMLSelectElement>('voice-select'),
-    speedInput: $<HTMLInputElement>('speed-input'),
-    speedOutput: $<HTMLOutputElement>('speed-output'),
-    generateButton: $<HTMLButtonElement>('generate-button'),
-    cancelButton: $<HTMLButtonElement>('cancel-button'),
-    audioLength: $('audio-length'),
-    progressArea: $('progress-area'),
-    progressBar: $<HTMLProgressElement>('progress-bar'),
-    progressText: $('progress-text'),
-    output: $('output'),
-    audioPlayer: $<HTMLAudioElement>('audio-player'),
-    formatSelect: $<HTMLSelectElement>('format-select'),
-    downloadButton: $<HTMLButtonElement>('download-button'),
-    scanModelButton: $<HTMLButtonElement>('scan-model-button'),
-    scanModelStatus: $('scan-model-status'),
-    speechModelButton: $<HTMLButtonElement>('speech-model-button'),
-    speechModelStatus: $('speech-model-status'),
+    error: $('error', HTMLDivElement),
+    fileInput: $('file-input', HTMLInputElement),
+    fileProgress: $('file-progress', HTMLElement),
+    fileProgressText: $('file-progress-text', HTMLElement),
+    fileProgressBar: $('file-progress-bar', HTMLProgressElement),
+    fileCancelButton: $('file-cancel-button', HTMLButtonElement),
+    filePicker: $('file-picker', HTMLElement),
+    dropZone: $('drop-zone', HTMLLabelElement),
+    openFile: $('open-file', HTMLElement),
+    fileName: $('file-name', HTMLElement),
+    replaceButton: $('replace-button', HTMLButtonElement),
+    removeButton: $('remove-button', HTMLButtonElement),
+    nothingToRead: $('nothing-to-read', HTMLElement),
+    previewSegments: $('preview-segments', HTMLOListElement),
+    listenForm: $('listen-form', HTMLFormElement),
+    voiceSelect: $('voice-select', HTMLSelectElement),
+    speedInput: $('speed-input', HTMLInputElement),
+    speedOutput: $('speed-output', HTMLOutputElement),
+    generateButton: $('generate-button', HTMLButtonElement),
+    cancelButton: $('cancel-button', HTMLButtonElement),
+    audioLength: $('audio-length', HTMLElement),
+    progressArea: $('progress-area', HTMLElement),
+    progressBar: $('progress-bar', HTMLProgressElement),
+    progressText: $('progress-text', HTMLElement),
+    output: $('output', HTMLElement),
+    audioPlayer: $('audio-player', HTMLAudioElement),
+    formatSelect: $('format-select', HTMLSelectElement),
+    downloadButton: $('download-button', HTMLButtonElement),
+    scanModelButton: $('scan-model-button', HTMLButtonElement),
+    scanModelStatus: $('scan-model-status', HTMLElement),
+    speechModelButton: $('speech-model-button', HTMLButtonElement),
+    speechModelStatus: $('speech-model-status', HTMLElement),
     speechModelSize: document.querySelector<HTMLElement>('[data-model-size="speech-model"]'),
   };
 
@@ -203,13 +204,16 @@ export function startApp(): void {
     status.textContent = text;
     retry.hidden = !failed;
   };
-  const showScanModel = (text: string, failed = false) =>
+  const showScanModel = (text: string, failed = false) => {
     showModelState(ui.scanModelStatus, ui.scanModelButton, text, failed);
+  };
 
   const downloadScanModel = async () => {
     showScanModel('Loading');
     try {
-      scanFiles = await loadScanModel((fraction) => showScanModel(`Loading ${Math.round(fraction * 100)}%`));
+      scanFiles = await loadScanModel((fraction) => {
+        showScanModel(`Loading ${Math.round(fraction * 100)}%`);
+      });
       showScanModel('Ready');
       if (waitingForScans) void loadFile(waitingForScans);
     } catch (err) {
@@ -220,7 +224,7 @@ export function startApp(): void {
   ui.scanModelButton.addEventListener('click', () => void downloadScanModel());
   void downloadScanModel();
 
-  ui.fileInput.addEventListener('change', async () => {
+  const chooseFile = async () => {
     const file = ui.fileInput.files?.[0];
     // Forget the choice, so picking the same file again still counts as a change.
     ui.fileInput.value = '';
@@ -228,8 +232,11 @@ export function startApp(): void {
     await loadFile(file);
     // The picker is gone once a file is open; keep the keyboard in the same place.
     if (hadFocus && reading) ui.replaceButton.focus();
+  };
+  ui.fileInput.addEventListener('change', () => void chooseFile());
+  ui.replaceButton.addEventListener('click', () => {
+    ui.fileInput.click();
   });
-  ui.replaceButton.addEventListener('click', () => ui.fileInput.click());
   ui.removeButton.addEventListener('click', () => {
     stopOpening();
     showError();
@@ -275,8 +282,7 @@ export function startApp(): void {
   ui.speedInput.addEventListener('change', clearAudio);
   ui.voiceSelect.addEventListener('change', clearAudio);
 
-  ui.listenForm.addEventListener('submit', async (e) => {
-    e.preventDefault();
+  const createAudio = async () => {
     if (!reading || !engine) return;
     const current = reading;
     clearAudio();
@@ -321,6 +327,10 @@ export function startApp(): void {
       updateGenerateButton();
       ui.cancelButton.hidden = true;
     }
+  };
+  ui.listenForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void createAudio();
   });
 
   ui.cancelButton.addEventListener('click', () => running?.abort());
@@ -329,8 +339,9 @@ export function startApp(): void {
   // kokoro-patch.ts) is kept for later, but some GPUs give noise, so it's off for now.
   let loadingSpeech = false;
 
-  const showSpeechModel = (text: string, failed = false) =>
+  const showSpeechModel = (text: string, failed = false) => {
     showModelState(ui.speechModelStatus, ui.speechModelButton, text, failed);
+  };
 
   const loadSpeechModel = async () => {
     if (loadingSpeech) return;
@@ -375,7 +386,7 @@ export function startApp(): void {
     if (!ok) ui.formatSelect.querySelector('option[value="opus"]')?.remove();
   });
 
-  ui.downloadButton.addEventListener('click', async () => {
+  const download = async () => {
     if (!reading || !audio) return;
     showError();
     const label = ui.downloadButton.textContent;
@@ -389,12 +400,15 @@ export function startApp(): void {
       a.href = url;
       a.download = file.fileName;
       a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 10_000);
     } catch (err) {
       showError(err instanceof Error ? err.message : String(err));
     } finally {
       ui.downloadButton.textContent = label;
       ui.downloadButton.disabled = false;
     }
-  });
+  };
+  ui.downloadButton.addEventListener('click', () => void download());
 }

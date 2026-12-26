@@ -4,7 +4,7 @@ import { KOKORO_SAMPLE_RATE, type FromWorker, type ToWorker } from './kokoro-pro
 
 /** The model loaded but its output was garbage, as happens on some GPUs. */
 export class BadOutputError extends Error {
-  name = 'BadOutputError';
+  override name = 'BadOutputError';
 }
 
 /**
@@ -30,9 +30,8 @@ export class KokoroEngine implements SpeechEngine {
     worker.addEventListener('error', (event) => {
       // It's handled here, so it isn't an error of the page too.
       event.preventDefault();
-      const error = new Error(
-        `The speech model stopped working${event.message ? `: ${event.message}` : ''}. Load it again under Models.`,
-      );
+      const reason = event.message ? `: ${event.message}` : '';
+      const error = new Error(`The speech model stopped working${reason}. Load it again under Models.`);
       this.stop(error);
       onStop?.(error);
     });
@@ -75,7 +74,9 @@ export class KokoroEngine implements SpeechEngine {
           else fail(`The speech model could not be loaded: ${msg.message}`);
         }
       };
-      const onError = (e: ErrorEvent) => fail(e.message || 'The speech model could not be started.');
+      const onError = (e: ErrorEvent) => {
+        fail(e.message || 'The speech model could not be started.');
+      };
       worker.addEventListener('message', onMessage);
       worker.addEventListener('error', onError);
       worker.postMessage({ type: 'load', device } satisfies ToWorker);
@@ -106,7 +107,7 @@ export class KokoroEngine implements SpeechEngine {
       const onAbort = () => {
         this.pending.delete(id);
         this.worker.postMessage({ type: 'cancel', id } satisfies ToWorker);
-        reject(signal?.reason ?? new DOMException('Cancelled', 'AbortError'));
+        reject(signal?.reason instanceof Error ? signal.reason : new DOMException('Cancelled', 'AbortError'));
       };
       signal?.addEventListener('abort', onAbort, { once: true });
       this.pending.set(id, {

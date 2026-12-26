@@ -285,7 +285,8 @@ interface Field {
   fieldStart: number;
 }
 
-function decodeVarint(buffer: Uint8Array, position: number): [bigint, number] {
+function decodeVarint(buffer: Uint8Array, start: number): [bigint, number] {
+  let position = start;
   let result = 0n;
   let shift = 0n;
   for (;;) {
@@ -513,8 +514,8 @@ describe('patchKokoroForWebGpu', () => {
     expect(pitchNodes[pitchNodes.length - 1]!.inputs).toEqual([`${PITCH_SIN}/wrap/r`]);
     expect(pitchNodes[pitchNodes.length - 1]!.outputs).toEqual(['pitch_sine']);
     expect(graph.initializers.get('wrap/c1')?.values).toEqual([6.28125]);
-    expect(graph.initializers.get('wrap/half')?.values?.[0]).toBe(0.5);
-    expect(graph.initializers.get('wrap/inv_2pi')?.values?.[0]).toBeCloseTo(1 / (2 * Math.PI));
+    expect(graph.initializers.get('wrap/half')?.values[0]).toBe(0.5);
+    expect(graph.initializers.get('wrap/inv_2pi')?.values[0]).toBeCloseTo(1 / (2 * Math.PI));
 
     // Each ConvTranspose becomes the polyphase Conv/reshape/interleave/trim sequence. One graph has
     // optional attributes omitted, and the three nodes cover both bias and no-bias paths.
@@ -593,7 +594,7 @@ describe('patchKokoroForWebGpu', () => {
   });
 
   it('reports malformed varints, wire types, and truncated fields', () => {
-    const cases: Array<[Uint8Array, string]> = [
+    const cases: [Uint8Array, string][] = [
       [Uint8Array.of(0x80), 'Truncated varint'],
       [Uint8Array.of(0x3b), 'Unsupported protobuf wire type 3'],
       [Uint8Array.of(0x3a, 0x02, 0x0a), 'Truncated protobuf field'],
@@ -604,7 +605,7 @@ describe('patchKokoroForWebGpu', () => {
     for (const [model, message] of cases) expect(() => patchKokoroForWebGpu(model)).toThrow(message);
   });
 
-  const invalidAttributes: Array<[string, Record<string, number[] | undefined>]> = [
+  const invalidAttributes: [string, Record<string, number[] | undefined>][] = [
     ['strides', { strides: [9] }],
     ['kernel_shape', { kernel_shape: [19] }],
     ['pads', { pads: [0, 0] }],
