@@ -1,9 +1,17 @@
 import { must } from '../../must';
-import { isContentsEntry } from './words';
+import { hasLeader, isContentsEntry } from './words';
 import { mostCommon, roundSize, tally, type Line } from './lines';
 
 /** Marks that start an item in a list. */
 const BULLET = /^[•●○▪■□◦‣⁃∙➢✓►]/;
+
+const isNear = (a: number, b: number) => Math.abs(a - b) <= Math.max(a, b) * 0.07;
+
+/** Are these set in the same size? A line can start with words in small capitals, so any of its words will do. */
+const sameSize = (a: Line, b: Line) =>
+  isNear(a.size, b.size) ||
+  a.items.some((item) => item.text.trim().length > 2 && isNear(item.size, b.size)) ||
+  b.items.some((item) => item.text.trim().length > 2 && isNear(item.size, a.size));
 
 /** The distance between baselines in running text, for each size of text. */
 export function measureLeading(columns: Line[][]): Map<number, number> {
@@ -31,8 +39,7 @@ export function measureLeading(columns: Line[][]): Map<number, number> {
 export function groupParagraphs(lines: Line[], leading: Map<number, number>, bodySize: number): Line[][] {
   const leadingOf = (line: Line) => leading.get(roundSize(line.size)) ?? line.size * 1.25;
   const close = (a: Line, b: Line) =>
-    Math.abs(a.size - b.size) <= Math.max(a.size, b.size) * 0.07 &&
-    b.y - a.y < Math.max(leadingOf(a), leadingOf(b)) + a.size * 0.25;
+    sameSize(a, b) && b.y - a.y < Math.max(leadingOf(a), leadingOf(b)) + a.size * 0.25;
 
   const lineAt = (index: number) => must(lines[index], 'line');
 
@@ -64,8 +71,14 @@ export function groupParagraphs(lines: Line[], leading: Map<number, number>, bod
   const startsParagraph = (group: Line[], index: number) => {
     const line = lineAt(index);
     const above = lineAt(index - 1);
-    if (!close(above, line)) return true;
-    if (BULLET.test(line.text) || isContentsEntry(above.text)) return true;
+    if (!close(above, line) || line.cells || above.cells) return true;
+    if (
+      BULLET.test(line.text) ||
+      isContentsEntry(above.text) ||
+      hasLeader(line.text) ||
+      (hasLeader(above.text) && endsEarly(index - 1))
+    )
+      return true;
     // Headings are often broken by hand, so only space or a change of size ends one.
     if (line.size > bodySize * 1.15) return false;
     if (endsEarly(index - 1)) return true;

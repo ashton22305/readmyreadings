@@ -14,6 +14,8 @@ describe('lineJoiner', () => {
     ['a dash', ['he left -', 'and returned'], 'he left - and returned'],
     ['words between dashes', ['-name withheld-', 'Attorney'], '-name withheld- Attorney'],
     ['a link', ['at https://example.com/a-', 'page/', 'here.'], 'at https://example.com/a-page/here.'],
+    ['a link broken at a dot', ['at https://doi.', 'org/10.1'], 'at https://doi.org/10.1'],
+    ['a link that ends a sentence', ['at https://a.org/b.', 'Then'], 'at https://a.org/b. Then'],
     ['a line of contents', ['The End . . . . . . . . 12'], 'The End'],
     ['three dots', ['Wait... 12'], 'Wait... 12'],
     ['nothing', [], ''],

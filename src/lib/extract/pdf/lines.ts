@@ -20,6 +20,8 @@ export interface Line {
   x1: number;
   y: number;
   size: number;
+  /** The cells of a row in a table. */
+  cells?: Line[];
 }
 
 /** The value carrying the most weight. */
